@@ -1,0 +1,126 @@
+<?php
+declare(strict_types=1);
+
+final class ApiError extends RuntimeException {
+    public function __construct(string $message, public int $status = 400) { parent::__construct($message); }
+}
+
+final class App {
+    public static PDO $pdo;
+    public static array $config = [];
+    public static function boot(PDO $pdo, array $config): void {
+        self::$pdo = $pdo; self::$config = $config;
+        date_default_timezone_set($config['timezone'] ?? 'Europe/Istanbul');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+}
+
+function q(string $sql, array $args = []): PDOStatement { $s = App::$pdo->prepare($sql); $s->execute($args); return $s; }
+function now(): string { return date('Y-m-d H:i:s'); }
+function fail(string $message, int $status = 400): never { throw new ApiError($message, $status); }
+
+function str_field(array $d, string $key, int $max, bool $required = true): string {
+    $v = trim((string)($d[$key] ?? ''));
+    if ($required && $v === '') fail(Msg::REQUIRED[$key] ?? 'Eksik alan: ' . $key);
+    if (mb_strlen($v) > $max) fail('Alan çok uzun: ' . $key);
+    return $v;
+}
+function date_field(array $d, string $key): string {
+    $v = trim((string)($d[$key] ?? ''));
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+    if (!$dt || $dt->format('Y-m-d') !== $v) fail('Geçerli bir tarih girin.');
+    return $v;
+}
+function time_field(array $d, string $key): string {
+    $v = trim((string)($d[$key] ?? ''));
+    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v)) fail('Geçerli bir saat girin (SS:DD).');
+    return $v;
+}
+function phone_norm(string $raw): string {
+    $p = preg_replace('/\D+/', '', $raw) ?? '';
+    if (str_starts_with($p, '90') && strlen($p) === 12) $p = substr($p, 2);
+    if (str_starts_with($p, '0') && strlen($p) === 11) $p = substr($p, 1);
+    if (strlen($p) < 7 || strlen($p) > 15) fail('Geçerli bir telefon numarası girin.');
+    return $p;
+}
+function audit(array $u, string $action, string $entity, ?int $id, array $detail = []): void {
+    q('INSERT INTO audit_log(club_id,user_id,action,entity,entity_id,detail_json,created_at) VALUES(?,?,?,?,?,?,?)',
+      [$u['club_id'], $u['id'], $action, $entity, $id, json_encode($detail, JSON_UNESCAPED_UNICODE), now()]);
+}
+function tx(callable $fn): mixed {
+    App::$pdo->beginTransaction();
+    try { $r = $fn(); App::$pdo->commit(); return $r; }
+    catch (Throwable $e) { if (App::$pdo->inTransaction()) App::$pdo->rollBack(); throw $e; }
+}
+
+/** Sunucu mesajları. Uygulama arayüz metinleri app/lib/metinler.dart dosyasındadır. */
+final class Msg {
+    const REQUIRED = [
+        'name' => 'Ad zorunlu.', 'full_name' => 'Ad soyad zorunlu.', 'phone' => 'Telefon zorunlu.',
+        'password' => 'Şifre zorunlu.', 'club_code' => 'Kulüp kodu zorunlu.', 'reason' => 'Gerekçe zorunlu.',
+    ];
+    const NOT_FOUND = 'Kayıt bulunamadı.';
+    const FORBIDDEN = 'Bu işlem için yetkiniz yok.';
+}
+
+// ---- Oturum ve yetki -------------------------------------------------------
+
+function auth_user(?string $token): array {
+    if (!$token || !preg_match('/^[a-f0-9]{64}$/', $token)) fail('Oturum açmanız gerekiyor.', 401);
+    $u = q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone FROM auth_tokens t
+            JOIN users u ON u.id=t.user_id AND u.club_id=t.club_id
+            JOIN clubs c ON c.id=u.club_id
+            WHERE t.token_hash=? AND t.expires_at>? AND u.is_active=1 AND c.is_active=1',
+           [hash('sha256', $token), now()])->fetch();
+    if (!$u) fail('Oturum süresi doldu. Yeniden giriş yapın.', 401);
+    $u['id'] = (int)$u['id']; $u['club_id'] = (int)$u['club_id'];
+    return $u;
+}
+function need_role(array $u, string ...$roles): void { if (!in_array($u['role'], $roles, true)) fail(Msg::FORBIDDEN, 403); }
+
+/** Yönetici için null (kulübün bütün grupları), hoca için yetkili grup kimlikleri, diğerleri için boş. */
+function allowed_groups(array $u): ?array {
+    if ($u['role'] === 'admin') return null;
+    if ($u['role'] !== 'coach') return [];
+    return array_map('intval', q('SELECT group_id FROM coach_groups WHERE club_id=? AND user_id=?', [$u['club_id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN));
+}
+function need_group(array $u, int $groupId): void {
+    $g = allowed_groups($u);
+    if ($g !== null && !in_array($groupId, $g, true)) fail('Bu grup için yetkiniz yok.', 403);
+}
+/** Kulübe ait tek satır; başka kulübün kimliği verilirse "bulunamadı" döner. */
+function club_row(array $u, string $table, int $id): array {
+    static $tables = ['users', 'club_groups', 'venues', 'schedules', 'athletes', 'trainings', 'attendance_corrections'];
+    if (!in_array($table, $tables, true)) throw new LogicException('tablo');
+    $r = q("SELECT * FROM $table WHERE club_id=? AND id=?", [$u['club_id'], $id])->fetch();
+    if (!$r) fail(Msg::NOT_FOUND, 404);
+    return $r;
+}
+function group_filter_sql(array $u, string $column, array &$args): string {
+    $g = allowed_groups($u);
+    if ($g === null) return '';
+    if (!$g) return ' AND 1=0';
+    $args = array_merge($args, $g);
+    return " AND $column IN (" . implode(',', array_fill(0, count($g), '?')) . ')';
+}
+function create_user(int $clubId, string $role, string $name, string $phone, string $password): int {
+    if (mb_strlen($password) < 8) fail('Şifre en az 8 karakter olmalı.');
+    if (q('SELECT 1 FROM users WHERE club_id=? AND phone=?', [$clubId, $phone])->fetchColumn()) fail('Bu telefonla kayıtlı bir üye var.', 409);
+    q('INSERT INTO users(club_id,role,full_name,phone,password_hash,created_at) VALUES(?,?,?,?,?,?)',
+      [$clubId, $role, $name, $phone, password_hash($password, PASSWORD_DEFAULT), now()]);
+    return (int)App::$pdo->lastInsertId();
+}
+function create_club(string $code, string $name, string $adminName, string $adminPhone, string $adminPassword): array {
+    $code = strtolower(trim($code));
+    if (!preg_match('/^[a-z0-9-]{3,40}$/', $code)) fail('Kulüp kodu 3-40 karakter; küçük harf, rakam ve tire olabilir.');
+    if (q('SELECT 1 FROM clubs WHERE code=?', [$code])->fetchColumn()) fail('Bu kulüp kodu kullanılıyor.', 409);
+    return tx(function () use ($code, $name, $adminName, $adminPhone, $adminPassword) {
+        q('INSERT INTO clubs(code,name,created_at) VALUES(?,?,?)', [$code, $name, now()]);
+        $clubId = (int)App::$pdo->lastInsertId();
+        $userId = create_user($clubId, 'admin', $adminName, phone_norm($adminPhone), $adminPassword);
+        return ['club_id' => $clubId, 'admin_user_id' => $userId];
+    });
+}
+function temp_password(): string { return substr(strtr(base64_encode(random_bytes(9)), '+/', 'xy'), 0, 10); }

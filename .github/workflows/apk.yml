@@ -1,0 +1,63 @@
+name: APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  sunucu-testleri:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite
+      - run: php server/tests/run.php
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Kimlik ayarlarını oku
+        working-directory: app
+        run: |
+          set -a; . ./kimlik.env; set +a
+          echo "APP_ID=$APP_ID" >> "$GITHUB_ENV"
+          echo "APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
+          echo "API_BASE=$API_BASE" >> "$GITHUB_ENV"
+      - name: Android projesini üret
+        working-directory: app
+        run: |
+          ORG="${APP_ID%.*}"
+          flutter create --platforms android --org "$ORG" --project-name bulut_spor_kulubum .
+          # Paket adı ve görünen ad kimlik.env dosyasından gelir
+          sed -i -E "s/applicationId *= *\"[^\"]+\"/applicationId = \"$APP_ID\"/" android/app/build.gradle.kts
+          sed -i -E "s/android:label=\"[^\"]*\"/android:label=\"$APP_NAME\"/" android/app/src/main/AndroidManifest.xml
+          grep -n "applicationId" android/app/build.gradle.kts
+          grep -n "android:label" android/app/src/main/AndroidManifest.xml
+          grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      - working-directory: app
+        run: flutter pub get
+      - name: Simge ve açılış ekranı
+        working-directory: app
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+      - working-directory: app
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - working-directory: app
+        run: flutter test
+      - name: APK derle
+        working-directory: app
+        run: flutter build apk --release --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bulut-spor-kulubum-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk

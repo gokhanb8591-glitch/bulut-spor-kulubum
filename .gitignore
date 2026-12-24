@@ -1,0 +1,10 @@
+server/config.php
+server/*.sqlite
+app/android/
+app/ios/
+app/build/
+app/.dart_tool/
+app/.flutter-plugins*
+app/pubspec.lock
+*.jks
+*.keystore

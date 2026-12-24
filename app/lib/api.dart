@@ -1,0 +1,123 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'ayarlar.dart';
+import 'metinler.dart';
+
+typedef Json = Map<String, dynamic>;
+Json jsonHarita(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+List<Json> jsonSatirlar(dynamic v) => v is List ? v.whereType<Map>().map(jsonHarita).toList() : <Json>[];
+bool jsonEvet(dynamic v) => v == true || v == 1 || v == '1';
+
+class ApiHatasi implements Exception {
+  final String mesaj;
+  final int durum;
+  const ApiHatasi(this.mesaj, [this.durum = 0]);
+  @override
+  String toString() => mesaj;
+}
+
+/// Sunucuyla konuşan tek sınıf. Çerez saklanmaz; yalnız Bearer anahtarı kullanılır.
+class Api {
+  static final oturumDegisti = StreamController<void>.broadcast();
+  static const _depo = FlutterSecureStorage();
+  static const _anahtarKey = 'bsk_oturum_v1';
+  static const _sunucuKey = 'bsk_sunucu_v1';
+  String? _anahtar;
+  String sunucu = Ayarlar.varsayilanSunucu;
+  bool get girisli => _anahtar != null;
+
+  Future<void> yukle() async {
+    _anahtar = await _depo.read(key: _anahtarKey);
+    final kayitli = await _depo.read(key: _sunucuKey);
+    if (kayitli != null && kayitli.isNotEmpty) sunucu = kayitli;
+  }
+
+  Future<void> sunucuAyarla(String adres) async {
+    sunucu = adres.trim();
+    await _depo.write(key: _sunucuKey, value: sunucu);
+  }
+
+  Future<Json> istek(String yol, {String method = 'GET', Json? govde, Map<String, String>? sorgu}) async {
+    final deneme = method == 'GET' ? 2 : 1;
+    for (var i = 1;; i++) {
+      try {
+        return await _tekIstek(yol, method: method, govde: govde, sorgu: sorgu);
+      } on ApiHatasi catch (e) {
+        final gecici = e.durum == 0 || e.durum == 408 || e.durum >= 500;
+        if (!gecici || i >= deneme) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 500 * i));
+      }
+    }
+  }
+
+  Future<Json> _tekIstek(String yol, {required String method, Json? govde, Map<String, String>? sorgu}) async {
+    if (sunucu.isEmpty) throw const ApiHatasi(M.sunucuYok);
+    final taban = Uri.tryParse(sunucu);
+    if (taban == null || taban.host.isEmpty) throw const ApiHatasi(M.sunucuYok);
+    final yerel = taban.host == 'localhost' || taban.host == '10.0.2.2' || taban.host.startsWith('192.168.');
+    if (taban.scheme != 'https' && !yerel) throw const ApiHatasi(M.guvenliAdres);
+    final uri = taban.replace(queryParameters: {'r': yol, ...?sorgu});
+    final istemci = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await istemci.openUrl(method, uri).timeout(const Duration(seconds: 20));
+      req.followRedirects = false; // Oturum anahtarı başka adrese taşınamaz.
+      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (_anahtar != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_anahtar');
+      if (method != 'GET') {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(govde ?? <String, dynamic>{})));
+      }
+      final yanit = await req.close().timeout(const Duration(seconds: 30));
+      final metin = await utf8.decoder.bind(yanit).join().timeout(const Duration(seconds: 30));
+      Json zarf;
+      try {
+        zarf = jsonHarita(jsonDecode(metin));
+      } catch (_) {
+        throw ApiHatasi(M.gecersizYanit, yanit.statusCode);
+      }
+      if (yanit.statusCode < 200 || yanit.statusCode >= 300 || zarf['success'] != true) {
+        if (yanit.statusCode == 401 && yol != 'login') {
+          _anahtar = null;
+          await _depo.delete(key: _anahtarKey);
+          oturumDegisti.add(null);
+        }
+        throw ApiHatasi((zarf['message'] ?? M.islemOlmadi).toString(), yanit.statusCode);
+      }
+      return jsonHarita(zarf['data']);
+    } on TimeoutException {
+      throw const ApiHatasi(M.zamanAsimi);
+    } on SocketException {
+      throw const ApiHatasi(M.internetYok);
+    } on HandshakeException {
+      throw const ApiHatasi(M.internetYok);
+    } on HttpException {
+      throw const ApiHatasi(M.internetYok);
+    } finally {
+      istemci.close(force: true);
+    }
+  }
+
+  Future<void> giris(String kulupKodu, String telefon, String sifre) async {
+    final veri = await istek('login', method: 'POST', govde: {'club_code': kulupKodu.trim(), 'phone': telefon.trim(), 'password': sifre});
+    final anahtar = jsonHarita(veri['auth'])['access_token']?.toString() ?? '';
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(anahtar)) throw const ApiHatasi(M.gecersizYanit);
+    await _depo.write(key: _anahtarKey, value: anahtar);
+    _anahtar = anahtar;
+    oturumDegisti.add(null);
+  }
+
+  Future<void> cikis() async {
+    try {
+      await istek('logout', method: 'POST');
+    } on ApiHatasi {
+      // Sunucuya ulaşılamasa da cihazdaki oturum kapatılır.
+    }
+    _anahtar = null;
+    await _depo.delete(key: _anahtarKey);
+    oturumDegisti.add(null);
+  }
+}

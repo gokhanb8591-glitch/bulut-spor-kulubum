@@ -1,0 +1,427 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/core.php';
+
+const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
+
+/** Tek giriş noktası. Dönen dizi JSON "data" alanı olur; hata ApiError olarak fırlatılır. */
+function handle(string $method, string $route, array $query, array $body, ?string $token): array {
+    if ($route === 'login' && $method === 'POST') return r_login($body);
+    $u = auth_user($token);
+    $key = $method . ' ' . $route;
+    return match ($key) {
+        'POST logout' => r_logout($token),
+        'GET me' => r_me($u),
+        'POST club' => r_club_save($u, $body),
+        'GET groups' => r_groups($u),
+        'POST groups' => r_group_save($u, $body),
+        'GET venues' => r_venues($u),
+        'POST venues' => r_venue_save($u, $body),
+        'GET schedules' => r_schedules($u, $query),
+        'POST schedules' => r_schedule_save($u, $body),
+        'POST schedules/delete' => r_schedule_delete($u, $body),
+        'GET users' => r_users($u, $query),
+        'POST users' => r_user_save($u, $body),
+        'POST users/password' => r_user_password($u, $body),
+        'GET athletes' => r_athletes($u, $query),
+        'POST athletes' => r_athlete_save($u, $body),
+        'GET trainings' => r_trainings($u, $query),
+        'POST trainings' => r_training_save($u, $body),
+        'POST trainings/generate' => r_training_generate($u, $body),
+        'POST trainings/cancel' => r_training_cancel($u, $body),
+        'GET attendance' => r_attendance($u, $query),
+        'POST attendance' => r_attendance_save($u, $body),
+        'POST attendance/complete' => r_attendance_complete($u, $body),
+        'POST attendance/approve' => r_attendance_approve($u, $body),
+        'GET corrections' => r_corrections($u),
+        'POST corrections' => r_correction_request($u, $body),
+        'POST corrections/decide' => r_correction_decide($u, $body),
+        'GET athlete-attendance' => r_athlete_attendance($u, $query),
+        default => fail('Bilinmeyen istek.', 404),
+    };
+}
+
+// ---- Giriş -----------------------------------------------------------------
+
+function r_login(array $b): array {
+    $code = strtolower(str_field($b, 'club_code', 40));
+    $phone = phone_norm(str_field($b, 'phone', 25));
+    $password = (string)($b['password'] ?? '');
+    $key = $code . ':' . $phone;
+    $since = date('Y-m-d H:i:s', time() - 900);
+    if ((int)q('SELECT COUNT(*) FROM login_attempts WHERE login_key=? AND created_at>?', [$key, $since])->fetchColumn() >= 8)
+        fail('Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.', 429);
+    $u = q('SELECT u.* FROM users u JOIN clubs c ON c.id=u.club_id WHERE c.code=? AND c.is_active=1 AND u.phone=? AND u.is_active=1', [$code, $phone])->fetch();
+    if (!$u || !password_verify($password, $u['password_hash'])) {
+        q('INSERT INTO login_attempts(login_key,created_at) VALUES(?,?)', [$key, now()]);
+        fail('Kulüp kodu, telefon ya da şifre hatalı.', 401);
+    }
+    $token = bin2hex(random_bytes(32));
+    $days = (int)(App::$config['token_days'] ?? 30);
+    q('INSERT INTO auth_tokens(token_hash,club_id,user_id,expires_at,created_at) VALUES(?,?,?,?,?)',
+      [hash('sha256', $token), $u['club_id'], $u['id'], date('Y-m-d H:i:s', time() + $days * 86400), now()]);
+    return ['auth' => ['token_type' => 'Bearer', 'access_token' => $token]];
+}
+function r_logout(?string $token): array { q('DELETE FROM auth_tokens WHERE token_hash=?', [hash('sha256', (string)$token)]); return ['ok' => true]; }
+
+function r_me(array $u): array {
+    $club = q('SELECT id,code,name,sport,logo_path,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    return ['user' => $u, 'club' => $club, 'groups' => r_groups($u)['rows']];
+}
+
+// ---- Kulüp kurulumu ----------------------------------------------------------
+
+function r_club_save(array $u, array $b): array {
+    need_role($u, 'admin');
+    $name = str_field($b, 'name', 150);
+    $sport = str_field($b, 'sport', 80, false);
+    $c1 = str_field($b, 'color_primary', 9, false) ?: '#FF5A36';
+    $c2 = str_field($b, 'color_secondary', 9, false) ?: '#2A120B';
+    foreach ([$c1, $c2] as $c) if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $c)) fail('Renk #RRGGBB biçiminde olmalı.');
+    $currency = strtoupper(str_field($b, 'currency', 3, false) ?: 'TRY');
+    if (!preg_match('/^[A-Z]{3}$/', $currency)) fail('Para birimi üç harfli kod olmalı (ör. TRY).');
+    $amount = (float)($b['dues_amount'] ?? 0); $day = (int)($b['dues_day'] ?? 1); $passive = (int)($b['passive_after_days'] ?? 0);
+    if ($amount < 0 || $amount > 100000000) fail('Aidat tutarı geçersiz.');
+    if ($day < 1 || $day > 28) fail('Ödeme günü 1 ile 28 arasında olmalı.');
+    if ($passive < 0 || $passive > 365) fail('Pasife düşürme günü 0 ile 365 arasında olmalı.');
+    q('UPDATE clubs SET name=?,sport=?,color_primary=?,color_secondary=?,currency=?,dues_amount=?,dues_day=?,passive_after_days=? WHERE id=?',
+      [$name, $sport, $c1, $c2, $currency, $amount, $day, $passive, $u['club_id']]);
+    audit($u, 'club.save', 'club', $u['club_id']);
+    return r_me($u);
+}
+
+function r_groups(array $u): array {
+    $args = [$u['club_id']];
+    $sql = 'SELECT id,name,birth_year_from,birth_year_to,is_active FROM club_groups g WHERE club_id=?' . group_filter_sql($u, 'g.id', $args) . ' ORDER BY name';
+    return ['rows' => q($sql, $args)->fetchAll()];
+}
+function r_group_save(array $u, array $b): array {
+    need_role($u, 'admin');
+    $name = str_field($b, 'name', 100);
+    $from = ($b['birth_year_from'] ?? '') === '' ? null : (int)$b['birth_year_from'];
+    $to = ($b['birth_year_to'] ?? '') === '' ? null : (int)$b['birth_year_to'];
+    $active = empty($b['is_active']) && array_key_exists('is_active', $b) ? 0 : 1;
+    $id = (int)($b['id'] ?? 0);
+    $dupe = q('SELECT id FROM club_groups WHERE club_id=? AND name=? AND id<>?', [$u['club_id'], $name, $id])->fetchColumn();
+    if ($dupe) fail('Bu adla bir grup var.', 409);
+    if ($id) { club_row($u, 'club_groups', $id); q('UPDATE club_groups SET name=?,birth_year_from=?,birth_year_to=?,is_active=? WHERE club_id=? AND id=?', [$name, $from, $to, $active, $u['club_id'], $id]); }
+    else { q('INSERT INTO club_groups(club_id,name,birth_year_from,birth_year_to,is_active) VALUES(?,?,?,?,?)', [$u['club_id'], $name, $from, $to, $active]); $id = (int)App::$pdo->lastInsertId(); }
+    audit($u, 'group.save', 'group', $id);
+    return ['id' => $id];
+}
+
+function r_venues(array $u): array {
+    need_role($u, 'admin', 'coach');
+    return ['rows' => q('SELECT id,name,is_active FROM venues WHERE club_id=? ORDER BY name', [$u['club_id']])->fetchAll()];
+}
+function r_venue_save(array $u, array $b): array {
+    need_role($u, 'admin');
+    $name = str_field($b, 'name', 150); $id = (int)($b['id'] ?? 0);
+    $active = empty($b['is_active']) && array_key_exists('is_active', $b) ? 0 : 1;
+    if (q('SELECT id FROM venues WHERE club_id=? AND name=? AND id<>?', [$u['club_id'], $name, $id])->fetchColumn()) fail('Bu adla bir saha var.', 409);
+    if ($id) { club_row($u, 'venues', $id); q('UPDATE venues SET name=?,is_active=? WHERE club_id=? AND id=?', [$name, $active, $u['club_id'], $id]); }
+    else { q('INSERT INTO venues(club_id,name,is_active) VALUES(?,?,?)', [$u['club_id'], $name, $active]); $id = (int)App::$pdo->lastInsertId(); }
+    return ['id' => $id];
+}
+
+function r_schedules(array $u, array $qy): array {
+    need_role($u, 'admin', 'coach');
+    $args = [$u['club_id']];
+    $sql = 'SELECT s.id,s.group_id,g.name group_name,s.venue_id,v.name venue_name,s.weekday,s.start_time,s.duration_minutes
+            FROM schedules s JOIN club_groups g ON g.club_id=s.club_id AND g.id=s.group_id
+            LEFT JOIN venues v ON v.club_id=s.club_id AND v.id=s.venue_id WHERE s.club_id=?' . group_filter_sql($u, 's.group_id', $args);
+    if (!empty($qy['group_id'])) { $sql .= ' AND s.group_id=?'; $args[] = (int)$qy['group_id']; }
+    return ['rows' => q($sql . ' ORDER BY s.weekday,s.start_time', $args)->fetchAll()];
+}
+function r_schedule_save(array $u, array $b): array {
+    need_role($u, 'admin');
+    $group = (int)($b['group_id'] ?? 0); club_row($u, 'club_groups', $group);
+    $venue = empty($b['venue_id']) ? null : (int)$b['venue_id']; if ($venue) club_row($u, 'venues', $venue);
+    $weekday = (int)($b['weekday'] ?? 0); if ($weekday < 1 || $weekday > 7) fail('Gün seçin.');
+    $start = time_field($b, 'start_time'); $dur = duration_field($b);
+    q('INSERT INTO schedules(club_id,group_id,venue_id,weekday,start_time,duration_minutes) VALUES(?,?,?,?,?,?)', [$u['club_id'], $group, $venue, $weekday, $start, $dur]);
+    return ['id' => (int)App::$pdo->lastInsertId()];
+}
+function r_schedule_delete(array $u, array $b): array {
+    need_role($u, 'admin'); $id = (int)($b['id'] ?? 0); club_row($u, 'schedules', $id);
+    q('DELETE FROM schedules WHERE club_id=? AND id=?', [$u['club_id'], $id]);
+    return ['ok' => true];
+}
+function duration_field(array $b): int {
+    $d = (int)($b['duration_minutes'] ?? 60);
+    if ($d < 15 || $d > 480) fail('Süre 15 ile 480 dakika arasında olmalı.');
+    return $d;
+}
+
+// ---- Üyeler ve roller -------------------------------------------------------
+
+function r_users(array $u, array $qy): array {
+    need_role($u, 'admin');
+    $args = [$u['club_id']]; $sql = 'SELECT id,role,full_name,phone,is_active FROM users WHERE club_id=?';
+    if (!empty($qy['role'])) { $sql .= ' AND role=?'; $args[] = (string)$qy['role']; }
+    $rows = q($sql . ' ORDER BY full_name', $args)->fetchAll();
+    foreach ($rows as &$r) if ($r['role'] === 'coach')
+        $r['group_ids'] = array_map('intval', q('SELECT group_id FROM coach_groups WHERE club_id=? AND user_id=?', [$u['club_id'], $r['id']])->fetchAll(PDO::FETCH_COLUMN));
+    return ['rows' => $rows];
+}
+function r_user_save(array $u, array $b): array {
+    need_role($u, 'admin');
+    $name = str_field($b, 'full_name', 150); $phone = phone_norm(str_field($b, 'phone', 25));
+    $role = (string)($b['role'] ?? ''); if (!in_array($role, ['admin', 'coach', 'parent', 'athlete'], true)) fail('Rol seçin.');
+    $id = (int)($b['id'] ?? 0);
+    return tx(function () use ($u, $b, $name, $phone, $role, $id) {
+        $initial = null;
+        if ($id) {
+            $old = club_row($u, 'users', $id);
+            $active = empty($b['is_active']) && array_key_exists('is_active', $b) ? 0 : 1;
+            if ($id === $u['id'] && (!$active || $role !== 'admin')) fail('Kendi yönetici hesabınızı kapatamaz ya da rolünü değiştiremezsiniz.');
+            if (q('SELECT 1 FROM users WHERE club_id=? AND phone=? AND id<>?', [$u['club_id'], $phone, $id])->fetchColumn()) fail('Bu telefonla kayıtlı bir üye var.', 409);
+            q('UPDATE users SET full_name=?,phone=?,role=?,is_active=? WHERE club_id=? AND id=?', [$name, $phone, $role, $active, $u['club_id'], $id]);
+            if (!$active || $old['role'] !== $role) q('DELETE FROM auth_tokens WHERE club_id=? AND user_id=?', [$u['club_id'], $id]);
+        } else {
+            $initial = trim((string)($b['password'] ?? '')) ?: temp_password();
+            $id = create_user($u['club_id'], $role, $name, $phone, $initial);
+        }
+        q('DELETE FROM coach_groups WHERE club_id=? AND user_id=?', [$u['club_id'], $id]);
+        if ($role === 'coach') foreach (array_unique(array_map('intval', (array)($b['group_ids'] ?? []))) as $gid) {
+            club_row($u, 'club_groups', $gid);
+            q('INSERT INTO coach_groups(club_id,user_id,group_id) VALUES(?,?,?)', [$u['club_id'], $id, $gid]);
+        }
+        audit($u, 'user.save', 'user', $id, ['role' => $role]);
+        return ['id' => $id, 'initial_password' => $initial];
+    });
+}
+function r_user_password(array $u, array $b): array {
+    $id = (int)($b['id'] ?? $u['id']);
+    if ($id !== $u['id']) { need_role($u, 'admin'); club_row($u, 'users', $id); $new = temp_password(); }
+    else {
+        $cur = q('SELECT password_hash FROM users WHERE club_id=? AND id=?', [$u['club_id'], $id])->fetchColumn();
+        if (!password_verify((string)($b['current_password'] ?? ''), (string)$cur)) fail('Mevcut şifre hatalı.');
+        $new = (string)($b['new_password'] ?? ''); if (mb_strlen($new) < 8) fail('Şifre en az 8 karakter olmalı.');
+    }
+    q('UPDATE users SET password_hash=? WHERE club_id=? AND id=?', [password_hash($new, PASSWORD_DEFAULT), $u['club_id'], $id]);
+    if ($id !== $u['id']) q('DELETE FROM auth_tokens WHERE club_id=? AND user_id=?', [$u['club_id'], $id]);
+    audit($u, 'user.password', 'user', $id);
+    return $id !== $u['id'] ? ['initial_password' => $new] : ['ok' => true];
+}
+
+// ---- Sporcular ---------------------------------------------------------------
+
+function r_athletes(array $u, array $qy): array {
+    $args = [$u['club_id']];
+    $sql = 'SELECT a.id,a.full_name,a.birth_date,a.group_id,g.name group_name,a.guardian_name,a.guardian_phone,a.photo_path,a.is_active
+            FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=?';
+    if ($u['role'] === 'parent') { $sql .= ' AND a.parent_user_id=?'; $args[] = $u['id']; }
+    elseif ($u['role'] === 'athlete') $sql .= ' AND 1=0';
+    else $sql .= group_filter_sql($u, 'a.group_id', $args);
+    if (!empty($qy['group_id'])) { $sql .= ' AND a.group_id=?'; $args[] = (int)$qy['group_id']; }
+    if (($qy['active'] ?? '') !== '') { $sql .= ' AND a.is_active=?'; $args[] = (int)$qy['active']; }
+    return ['rows' => q($sql . ' ORDER BY a.full_name', $args)->fetchAll()];
+}
+function r_athlete_save(array $u, array $b): array {
+    need_role($u, 'admin');
+    $name = str_field($b, 'full_name', 150); $birth = date_field($b, 'birth_date');
+    if ($birth > date('Y-m-d')) fail('Doğum tarihi gelecekte olamaz.');
+    $group = (int)($b['group_id'] ?? 0); $g = club_row($u, 'club_groups', $group);
+    $gName = str_field($b, 'guardian_name', 150, false);
+    $gPhone = trim((string)($b['guardian_phone'] ?? '')) === '' ? '' : phone_norm((string)$b['guardian_phone']);
+    $active = empty($b['is_active']) && array_key_exists('is_active', $b) ? 0 : 1;
+    $id = (int)($b['id'] ?? 0);
+    return tx(function () use ($u, $name, $birth, $group, $gName, $gPhone, $active, $id) {
+        $parentId = null; $initial = null;
+        if ($gPhone !== '') {
+            $p = q('SELECT id,role FROM users WHERE club_id=? AND phone=?', [$u['club_id'], $gPhone])->fetch();
+            if ($p) $parentId = (int)$p['id'];
+            else { $initial = temp_password(); $parentId = create_user($u['club_id'], 'parent', $gName ?: 'Veli', $gPhone, $initial); }
+        }
+        if ($id) { club_row($u, 'athletes', $id);
+            q('UPDATE athletes SET full_name=?,birth_date=?,group_id=?,guardian_name=?,guardian_phone=?,parent_user_id=?,is_active=? WHERE club_id=? AND id=?',
+              [$name, $birth, $group, $gName, $gPhone, $parentId, $active, $u['club_id'], $id]);
+        } else {
+            q('INSERT INTO athletes(club_id,group_id,full_name,birth_date,guardian_name,guardian_phone,parent_user_id,is_active,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+              [$u['club_id'], $group, $name, $birth, $gName, $gPhone, $parentId, $active, now()]);
+            $id = (int)App::$pdo->lastInsertId();
+        }
+        audit($u, 'athlete.save', 'athlete', $id);
+        return ['id' => $id, 'parent_user_id' => $parentId, 'parent_initial_password' => $initial];
+    });
+}
+
+// ---- İdman ve yoklama --------------------------------------------------------
+
+function training_for(array $u, int $id): array {
+    $t = club_row($u, 'trainings', $id);
+    need_role($u, 'admin', 'coach'); need_group($u, (int)$t['group_id']);
+    return $t;
+}
+function r_trainings(array $u, array $qy): array {
+    need_role($u, 'admin', 'coach');
+    $from = date_field($qy + ['date_from' => date('Y-m-d')], 'date_from');
+    $to = date_field($qy + ['date_to' => date('Y-m-d', strtotime('+14 days'))], 'date_to');
+    $args = [$u['club_id'], $from, $to];
+    $sql = 'SELECT t.id,t.group_id,g.name group_name,t.venue_id,v.name venue_name,t.training_date,t.start_time,t.duration_minutes,t.status,t.revision,
+            (SELECT COUNT(*) FROM attendance a WHERE a.club_id=t.club_id AND a.training_id=t.id) marked_count,
+            (SELECT COUNT(*) FROM attendance_corrections c WHERE c.club_id=t.club_id AND c.training_id=t.id AND c.status=\'pending\') pending_corrections
+            FROM trainings t JOIN club_groups g ON g.club_id=t.club_id AND g.id=t.group_id
+            LEFT JOIN venues v ON v.club_id=t.club_id AND v.id=t.venue_id
+            WHERE t.club_id=? AND t.training_date BETWEEN ? AND ?' . group_filter_sql($u, 't.group_id', $args);
+    if (!empty($qy['group_id'])) { $sql .= ' AND t.group_id=?'; $args[] = (int)$qy['group_id']; }
+    return ['rows' => q($sql . ' ORDER BY t.training_date,t.start_time,t.id', $args)->fetchAll()];
+}
+function r_training_save(array $u, array $b): array {
+    need_role($u, 'admin', 'coach');
+    $group = (int)($b['group_id'] ?? 0); $g = club_row($u, 'club_groups', $group); need_group($u, $group);
+    if (!(int)$g['is_active']) fail('Aktif bir grup seçin.');
+    $venue = empty($b['venue_id']) ? null : (int)$b['venue_id']; if ($venue) club_row($u, 'venues', $venue);
+    $date = date_field($b, 'training_date'); $start = time_field($b, 'start_time'); $dur = duration_field($b);
+    $id = (int)($b['id'] ?? 0);
+    if (q('SELECT 1 FROM trainings WHERE club_id=? AND group_id=? AND training_date=? AND start_time=? AND id<>?', [$u['club_id'], $group, $date, $start, $id])->fetchColumn())
+        fail('Aynı grup, tarih ve saatte bir idman var.', 409);
+    if ($id) {
+        $t = training_for($u, $id);
+        if ($t['status'] !== 'scheduled') fail('Yalnız planlanmış idman düzenlenebilir.');
+        if ((int)($b['revision'] ?? 0) !== (int)$t['revision']) fail('İdman başka biri tarafından değiştirildi. Yenileyin.', 409);
+        if ($group !== (int)$t['group_id'] && q('SELECT 1 FROM attendance WHERE club_id=? AND training_id=?', [$u['club_id'], $id])->fetchColumn()) fail('Yoklaması başlamış idmanın grubu değiştirilemez.');
+        q('UPDATE trainings SET group_id=?,venue_id=?,training_date=?,start_time=?,duration_minutes=?,revision=revision+1 WHERE club_id=? AND id=?', [$group, $venue, $date, $start, $dur, $u['club_id'], $id]);
+    } else {
+        q('INSERT INTO trainings(club_id,group_id,venue_id,training_date,start_time,duration_minutes,created_by) VALUES(?,?,?,?,?,?,?)', [$u['club_id'], $group, $venue, $date, $start, $dur, $u['id']]);
+        $id = (int)App::$pdo->lastInsertId();
+    }
+    audit($u, 'training.save', 'training', $id);
+    return ['id' => $id];
+}
+/** İdman saatlerinden, verilen tarih aralığı için idmanları üretir (var olanı yinelemez). */
+function r_training_generate(array $u, array $b): array {
+    need_role($u, 'admin');
+    $from = date_field($b, 'date_from'); $to = date_field($b, 'date_to');
+    if ($to < $from || (strtotime($to) - strtotime($from)) > 92 * 86400) fail('Tarih aralığı en fazla 3 ay olabilir.');
+    $rows = q('SELECT s.* FROM schedules s JOIN club_groups g ON g.club_id=s.club_id AND g.id=s.group_id AND g.is_active=1 WHERE s.club_id=?', [$u['club_id']])->fetchAll();
+    $made = 0;
+    tx(function () use ($u, $rows, $from, $to, &$made) {
+        for ($d = new DateTimeImmutable($from); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) foreach ($rows as $s) {
+            if ((int)$d->format('N') !== (int)$s['weekday']) continue;
+            $date = $d->format('Y-m-d');
+            if (q('SELECT 1 FROM trainings WHERE club_id=? AND group_id=? AND training_date=? AND start_time=?', [$u['club_id'], $s['group_id'], $date, $s['start_time']])->fetchColumn()) continue;
+            q('INSERT INTO trainings(club_id,group_id,venue_id,training_date,start_time,duration_minutes,created_by) VALUES(?,?,?,?,?,?,?)',
+              [$u['club_id'], $s['group_id'], $s['venue_id'], $date, $s['start_time'], $s['duration_minutes'], $u['id']]);
+            $made++;
+        }
+    });
+    audit($u, 'training.generate', 'training', null, ['from' => $from, 'to' => $to, 'count' => $made]);
+    return ['created' => $made];
+}
+function r_training_cancel(array $u, array $b): array {
+    need_role($u, 'admin'); $t = training_for($u, (int)($b['id'] ?? 0));
+    if ($t['status'] !== 'scheduled') fail('Yalnız planlanmış idman iptal edilebilir.');
+    q("UPDATE trainings SET status='cancelled',revision=revision+1 WHERE club_id=? AND id=?", [$u['club_id'], $t['id']]);
+    audit($u, 'training.cancel', 'training', (int)$t['id']);
+    return ['ok' => true];
+}
+
+function r_attendance(array $u, array $qy): array {
+    $t = training_for($u, (int)($qy['training_id'] ?? 0));
+    $rows = q('SELECT a.id athlete_id,a.full_name,a.is_active,at.status,at.note FROM athletes a
+               LEFT JOIN attendance at ON at.club_id=a.club_id AND at.athlete_id=a.id AND at.training_id=?
+               WHERE a.club_id=? AND ((a.group_id=? AND a.is_active=1) OR at.status IS NOT NULL) ORDER BY a.full_name',
+              [$t['id'], $u['club_id'], $t['group_id']])->fetchAll();
+    return ['training' => $t, 'rows' => $rows];
+}
+function attendance_items(array $u, array $t, array $b): array {
+    $items = $b['items'] ?? null;
+    if (!is_array($items) || !$items || count($items) > 500) fail('Yoklama listesi boş.');
+    $clean = [];
+    foreach ($items as $it) {
+        $aid = (int)($it['athlete_id'] ?? 0); $st = (string)($it['status'] ?? '');
+        if (!in_array($st, ATTENDANCE_STATES, true)) fail('Geçersiz yoklama durumu.');
+        $a = club_row($u, 'athletes', $aid);
+        if ((int)$a['group_id'] !== (int)$t['group_id'] && !q('SELECT 1 FROM attendance WHERE club_id=? AND training_id=? AND athlete_id=?', [$u['club_id'], $t['id'], $aid])->fetchColumn())
+            fail('Sporcu bu idmanın grubunda değil.');
+        $clean[$aid] = ['athlete_id' => $aid, 'status' => $st, 'note' => mb_substr(trim((string)($it['note'] ?? '')), 0, 255)];
+    }
+    return array_values($clean);
+}
+function attendance_write(array $u, array $t, array $items, int $markedBy): void {
+    foreach ($items as $it) {
+        q('DELETE FROM attendance WHERE club_id=? AND training_id=? AND athlete_id=?', [$u['club_id'], $t['id'], $it['athlete_id']]);
+        q('INSERT INTO attendance(club_id,training_id,athlete_id,status,note,marked_by,updated_at) VALUES(?,?,?,?,?,?,?)',
+          [$u['club_id'], $t['id'], $it['athlete_id'], $it['status'], $it['note'], $markedBy, now()]);
+    }
+    q('UPDATE trainings SET revision=revision+1 WHERE club_id=? AND id=?', [$u['club_id'], $t['id']]);
+}
+function r_attendance_save(array $u, array $b): array {
+    $t = training_for($u, (int)($b['training_id'] ?? 0));
+    if ($t['status'] === 'cancelled') fail('İptal edilmiş idmanda yoklama alınamaz.');
+    if ($t['status'] !== 'scheduled' && $u['role'] !== 'admin') fail('Tamamlanmış idmanda değişiklik için düzeltme isteği gönderin.', 409);
+    if ($t['status'] === 'approved') fail('Onaylanmış idman kilitlidir. Düzeltme isteği üzerinden değiştirin.', 409);
+    if ((int)($b['revision'] ?? 0) !== (int)$t['revision']) fail('Yoklama başka biri tarafından değiştirildi. Yenileyin.', 409);
+    $items = attendance_items($u, $t, $b);
+    tx(fn() => attendance_write($u, $t, $items, $u['id']));
+    audit($u, 'attendance.save', 'training', (int)$t['id'], ['count' => count($items)]);
+    return ['revision' => (int)$t['revision'] + 1];
+}
+function r_attendance_complete(array $u, array $b): array {
+    $t = training_for($u, (int)($b['training_id'] ?? 0));
+    if ($t['status'] !== 'scheduled') fail('Bu idman zaten tamamlanmış ya da iptal edilmiş.');
+    $missing = (int)q('SELECT COUNT(*) FROM athletes a WHERE a.club_id=? AND a.group_id=? AND a.is_active=1
+                       AND NOT EXISTS(SELECT 1 FROM attendance at WHERE at.club_id=a.club_id AND at.training_id=? AND at.athlete_id=a.id)',
+                      [$u['club_id'], $t['group_id'], $t['id']])->fetchColumn();
+    if ($missing) fail("İşaretlenmemiş $missing sporcu var.");
+    q("UPDATE trainings SET status='completed',completed_by=?,completed_at=?,revision=revision+1 WHERE club_id=? AND id=?", [$u['id'], now(), $u['club_id'], $t['id']]);
+    audit($u, 'attendance.complete', 'training', (int)$t['id']);
+    return ['ok' => true];
+}
+function r_attendance_approve(array $u, array $b): array {
+    need_role($u, 'admin'); $t = training_for($u, (int)($b['training_id'] ?? 0));
+    if ($t['status'] !== 'completed') fail('Yalnız tamamlanmış idman onaylanabilir.');
+    q("UPDATE trainings SET status='approved',approved_by=?,approved_at=?,revision=revision+1 WHERE club_id=? AND id=?", [$u['id'], now(), $u['club_id'], $t['id']]);
+    audit($u, 'attendance.approve', 'training', (int)$t['id']);
+    return ['ok' => true];
+}
+
+function r_corrections(array $u): array {
+    need_role($u, 'admin');
+    $rows = q("SELECT c.id,c.training_id,c.items_json,c.reason,c.status,c.created_at,us.full_name requested_by_name,t.training_date,t.start_time,g.name group_name
+               FROM attendance_corrections c JOIN trainings t ON t.club_id=c.club_id AND t.id=c.training_id
+               JOIN club_groups g ON g.club_id=t.club_id AND g.id=t.group_id JOIN users us ON us.club_id=c.club_id AND us.id=c.requested_by
+               WHERE c.club_id=? AND c.status='pending' ORDER BY c.created_at", [$u['club_id']])->fetchAll();
+    foreach ($rows as &$r) {
+        $r['items'] = json_decode($r['items_json'], true) ?: []; unset($r['items_json']);
+        foreach ($r['items'] as &$it) $it['full_name'] = (string)q('SELECT full_name FROM athletes WHERE club_id=? AND id=?', [$u['club_id'], $it['athlete_id']])->fetchColumn();
+    }
+    return ['rows' => $rows];
+}
+function r_correction_request(array $u, array $b): array {
+    $t = training_for($u, (int)($b['training_id'] ?? 0));
+    if (!in_array($t['status'], ['completed', 'approved'], true)) fail('Düzeltme isteği yalnız tamamlanmış idman için gönderilir.');
+    $reason = str_field($b, 'reason', 500); $items = attendance_items($u, $t, $b);
+    q('INSERT INTO attendance_corrections(club_id,training_id,requested_by,items_json,reason,created_at) VALUES(?,?,?,?,?,?)',
+      [$u['club_id'], $t['id'], $u['id'], json_encode($items, JSON_UNESCAPED_UNICODE), $reason, now()]);
+    $id = (int)App::$pdo->lastInsertId();
+    audit($u, 'correction.request', 'training', (int)$t['id']);
+    return ['id' => $id];
+}
+function r_correction_decide(array $u, array $b): array {
+    need_role($u, 'admin');
+    $c = club_row($u, 'attendance_corrections', (int)($b['id'] ?? 0));
+    if ($c['status'] !== 'pending') fail('Bu istek zaten karara bağlanmış.');
+    $approve = !empty($b['approve']);
+    tx(function () use ($u, $c, $approve) {
+        if ($approve) {
+            $t = club_row($u, 'trainings', (int)$c['training_id']);
+            attendance_write($u, $t, json_decode($c['items_json'], true) ?: [], (int)$c['requested_by']);
+        }
+        q('UPDATE attendance_corrections SET status=?,decided_by=?,decided_at=? WHERE club_id=? AND id=?', [$approve ? 'approved' : 'rejected', $u['id'], now(), $u['club_id'], $c['id']]);
+    });
+    audit($u, 'correction.' . ($approve ? 'approve' : 'reject'), 'correction', (int)$c['id']);
+    return ['ok' => true];
+}
+
+/** Bir sporcunun yoklama geçmişi: yönetici, grubun hocası ya da sporcunun velisi görebilir. */
+function r_athlete_attendance(array $u, array $qy): array {
+    $a = club_row($u, 'athletes', (int)($qy['athlete_id'] ?? 0));
+    if ($u['role'] === 'parent') { if ((int)$a['parent_user_id'] !== $u['id']) fail(Msg::NOT_FOUND, 404); }
+    else { need_role($u, 'admin', 'coach'); need_group($u, (int)$a['group_id']); }
+    $rows = q("SELECT t.training_date,t.start_time,at.status,at.note FROM attendance at JOIN trainings t ON t.club_id=at.club_id AND t.id=at.training_id
+               WHERE at.club_id=? AND at.athlete_id=? AND t.status IN ('completed','approved') ORDER BY t.training_date DESC,t.start_time DESC LIMIT 200", [$u['club_id'], $a['id']])->fetchAll();
+    return ['athlete' => ['id' => $a['id'], 'full_name' => $a['full_name']], 'rows' => $rows];
+}

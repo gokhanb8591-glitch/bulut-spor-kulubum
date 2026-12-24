@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+/** Satış gösterimi için uydurma isimlerle örnek kulüp. Gerçek kişi verisi içermez. */
+function seed_demo(string $code = 'ornek', string $adminPhone = '5550000001', string $password = 'ornek1234'): array {
+    create_club($code, 'Örnek Gençlik Spor Kulübü', 'Deniz Yönetici', $adminPhone, $password);
+    $tok = handle('POST', 'login', [], ['club_code' => $code, 'phone' => $adminPhone, 'password' => $password], null)['auth']['access_token'];
+    $post = fn(string $r, array $b) => handle('POST', $r, [], $b, $tok);
+    $post('club', ['name' => 'Örnek Gençlik Spor Kulübü', 'sport' => 'Basketbol', 'currency' => 'TRY', 'dues_amount' => 1500, 'dues_day' => 5, 'passive_after_days' => 60]);
+    $venues = []; foreach (['Merkez Salon', 'Açık Saha'] as $v) $venues[] = $post('venues', ['name' => $v])['id'];
+    $groups = [];
+    foreach ([['U10', 2016, 2017], ['U12', 2014, 2015], ['U14', 2012, 2013]] as [$n, $f, $t]) $groups[$n] = $post('groups', ['name' => $n, 'birth_year_from' => $f, 'birth_year_to' => $t])['id'];
+    $post('users', ['role' => 'coach', 'full_name' => 'Ege Hoca', 'phone' => '5550000002', 'password' => $password, 'group_ids' => [$groups['U10'], $groups['U12']]]);
+    $post('users', ['role' => 'coach', 'full_name' => 'Derin Hoca', 'phone' => '5550000003', 'password' => $password, 'group_ids' => [$groups['U14']]]);
+    $i = 0;
+    foreach (['U10' => 0, 'U12' => 1, 'U14' => 0] as $g => $venueIx) {
+        foreach ([[2, '17:00'], [4, '17:00'], [6, '10:00']] as [$wd, $st]) $post('schedules', ['group_id' => $groups[$g], 'venue_id' => $venues[$venueIx], 'weekday' => $wd, 'start_time' => $st, 'duration_minutes' => 90]);
+    }
+    $first = ['Ada', 'Bora', 'Cem', 'Defne', 'Emir', 'Fulya', 'Güneş', 'Hakan', 'Irmak', 'Kaan', 'Lale', 'Mert', 'Nil', 'Ozan', 'Pınar', 'Rüzgar', 'Selin', 'Tuna'];
+    $last = ['Örnek', 'Deneme', 'Gösterim', 'Tanıtım', 'Numune', 'Sınama'];
+    foreach ($first as $n => $name) {
+        $g = ['U10', 'U12', 'U14'][$n % 3]; $year = ['U10' => 2016, 'U12' => 2014, 'U14' => 2012][$g];
+        $surname = $last[$n % count($last)];
+        $r = $post('athletes', ['full_name' => "$name $surname", 'birth_date' => sprintf('%d-%02d-%02d', $year, $n % 12 + 1, $n % 27 + 1), 'group_id' => $groups[$g],
+            'guardian_name' => "Veli $surname", 'guardian_phone' => sprintf('55500001%02d', $n % count($last))]);
+        if ($r['parent_initial_password']) handle('POST', 'users/password', [], ['id' => $r['parent_user_id']], $tok); // gösterim velisi; şifre aşağıda sabitlenir
+    }
+    q('UPDATE users SET password_hash=? WHERE club_id=(SELECT id FROM clubs WHERE code=?) AND role=?', [password_hash($password, PASSWORD_DEFAULT), $code, 'parent']);
+    $post('trainings/generate', ['date_from' => date('Y-m-d', strtotime('-14 days')), 'date_to' => date('Y-m-d', strtotime('+14 days'))]);
+    // Geçmiş idmanlara örnek yoklama
+    $past = handle('GET', 'trainings', ['date_from' => date('Y-m-d', strtotime('-14 days')), 'date_to' => date('Y-m-d', strtotime('-1 day'))], [], $tok)['rows'];
+    foreach ($past as $k => $t) {
+        $roster = handle('GET', 'attendance', ['training_id' => $t['id']], [], $tok);
+        $items = []; foreach ($roster['rows'] as $j => $a) $items[] = ['athlete_id' => $a['athlete_id'], 'status' => ['present', 'present', 'present', 'late', 'absent', 'present', 'excused'][($j + $k) % 7]];
+        if (!$items) continue;
+        $post('attendance', ['training_id' => $t['id'], 'revision' => $roster['training']['revision'], 'items' => $items]);
+        $post('attendance/complete', ['training_id' => $t['id']]);
+        if ($k % 2 === 0) $post('attendance/approve', ['training_id' => $t['id']]);
+    }
+    return ['club_code' => $code, 'password' => $password, 'admin' => $adminPhone, 'coach' => '5550000002', 'parent' => '5550000100'];
+}

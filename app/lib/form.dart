@@ -1,0 +1,282 @@
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'metinler.dart';
+
+enum AlanTuru { metin, sayi, sifre, tarih, saat, secim, cokluSecim, anahtar }
+
+class Alan {
+  final String ad;
+  final String etiket;
+  final AlanTuru tur;
+  final Map<String, String> secenekler;
+  final bool zorunlu;
+  const Alan(this.ad, this.etiket, {this.tur = AlanTuru.metin, this.secenekler = const {}, this.zorunlu = false});
+}
+
+String tarihYaz(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String tarihGoster(dynamic v) {
+  final p = '$v'.split('-');
+  return p.length == 3 ? '${p[2]}.${p[1]}.${p[0]}' : '$v';
+}
+
+void bilgiGoster(BuildContext context, String mesaj) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mesaj)));
+}
+
+Future<bool> onayIste(BuildContext context, String soru, {String evet = M.evet}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      content: Text(soru),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text(M.vazgec)),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(evet)),
+      ],
+    ),
+  );
+  return r == true;
+}
+
+Future<void> sifreGoster(BuildContext context, String baslik, String sifre) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      title: Text(baslik),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SelectableText(sifre, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        const SizedBox(height: 12),
+        const Text(M.sifreyiIlet),
+      ]),
+      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(M.tamam))],
+    ),
+  );
+}
+
+/// Alan listesinden form sayfası açar. Kaydedilirse true döner.
+Future<bool> formAc(
+  BuildContext context, {
+  required String baslik,
+  required List<Alan> alanlar,
+  Json? ilk,
+  required Future<void> Function(Json degerler) kaydet,
+}) async {
+  final r = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(builder: (_) => FormSayfasi(baslik: baslik, alanlar: alanlar, ilk: ilk ?? <String, dynamic>{}, kaydet: kaydet)),
+  );
+  return r == true;
+}
+
+class FormSayfasi extends StatefulWidget {
+  const FormSayfasi({super.key, required this.baslik, required this.alanlar, required this.ilk, required this.kaydet});
+  final String baslik;
+  final List<Alan> alanlar;
+  final Json ilk;
+  final Future<void> Function(Json) kaydet;
+  @override
+  State<FormSayfasi> createState() => _FormSayfasiState();
+}
+
+class _FormSayfasiState extends State<FormSayfasi> {
+  late final Json _d = Map<String, dynamic>.from(widget.ilk);
+  bool _mesgul = false;
+  String? _hata;
+
+  Future<void> _kaydet() async {
+    for (final a in widget.alanlar) {
+      final v = _d[a.ad];
+      if (a.zorunlu && (v == null || '$v'.trim().isEmpty)) {
+        setState(() => _hata = '${a.etiket}: ${M.zorunlu}');
+        return;
+      }
+    }
+    setState(() {
+      _mesgul = true;
+      _hata = null;
+    });
+    try {
+      await widget.kaydet(_d);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _mesgul = false;
+          _hata = e.toString();
+        });
+      }
+    }
+  }
+
+  Widget _alan(Alan a) {
+    switch (a.tur) {
+      case AlanTuru.metin:
+      case AlanTuru.sayi:
+      case AlanTuru.sifre:
+        return TextFormField(
+          initialValue: _d[a.ad] == null ? '' : '${_d[a.ad]}',
+          obscureText: a.tur == AlanTuru.sifre,
+          keyboardType: a.tur == AlanTuru.sayi ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+          decoration: InputDecoration(labelText: a.etiket),
+          onChanged: (v) => _d[a.ad] = v.trim(),
+        );
+      case AlanTuru.tarih:
+        final v = _d[a.ad];
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(a.etiket),
+          subtitle: Text(v == null || '$v'.isEmpty ? M.sec : tarihGoster(v)),
+          trailing: const Icon(Icons.calendar_today),
+          onTap: () async {
+            final simdi = DateTime.now();
+            final secilen = await showDatePicker(
+              context: context,
+              initialDate: DateTime.tryParse('${v ?? ''}') ?? simdi,
+              firstDate: DateTime(1940),
+              lastDate: DateTime(simdi.year + 2),
+            );
+            if (secilen != null && mounted) setState(() => _d[a.ad] = tarihYaz(secilen));
+          },
+        );
+      case AlanTuru.saat:
+        final v = '${_d[a.ad] ?? ''}';
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(a.etiket),
+          subtitle: Text(v.isEmpty ? M.sec : v),
+          trailing: const Icon(Icons.schedule),
+          onTap: () async {
+            final p = v.split(':');
+            final ilk = p.length == 2 ? TimeOfDay(hour: int.tryParse(p[0]) ?? 17, minute: int.tryParse(p[1]) ?? 0) : const TimeOfDay(hour: 17, minute: 0);
+            final secilen = await showTimePicker(context: context, initialTime: ilk);
+            if (secilen != null && mounted) {
+              setState(() => _d[a.ad] = '${secilen.hour.toString().padLeft(2, '0')}:${secilen.minute.toString().padLeft(2, '0')}');
+            }
+          },
+        );
+      case AlanTuru.secim:
+        final mevcut = _d[a.ad] == null ? null : '${_d[a.ad]}';
+        return InputDecorator(
+          decoration: InputDecoration(labelText: a.etiket),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: a.secenekler.containsKey(mevcut) ? mevcut : null,
+              isExpanded: true,
+              isDense: true,
+              hint: const Text(M.sec),
+              items: [for (final e in a.secenekler.entries) DropdownMenuItem<String>(value: e.key, child: Text(e.value))],
+              onChanged: (v) => setState(() => _d[a.ad] = v),
+            ),
+          ),
+        );
+      case AlanTuru.cokluSecim:
+        final secili = <String>{for (final x in (_d[a.ad] is List ? _d[a.ad] as List : const [])) '$x'};
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 12), child: Text(a.etiket, style: Theme.of(context).textTheme.labelLarge)),
+          for (final e in a.secenekler.entries)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: secili.contains(e.key),
+              title: Text(e.value),
+              onChanged: (v) => setState(() {
+                if (v == true) {
+                  secili.add(e.key);
+                } else {
+                  secili.remove(e.key);
+                }
+                _d[a.ad] = secili.toList();
+              }),
+            ),
+        ]);
+      case AlanTuru.anahtar:
+        return SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(a.etiket),
+          value: jsonEvet(_d[a.ad]),
+          onChanged: (v) => setState(() => _d[a.ad] = v),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.baslik)),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        for (final a in widget.alanlar) Padding(padding: const EdgeInsets.only(bottom: 8), child: _alan(a)),
+        if (_hata != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        const SizedBox(height: 8),
+        FilledButton(onPressed: _mesgul ? null : _kaydet, child: Text(_mesgul ? '…' : M.kaydet)),
+      ]),
+    );
+  }
+}
+
+/// Sunucudan liste çeken, yenilenebilen basit sayfa.
+class ListeSayfasi extends StatefulWidget {
+  const ListeSayfasi({super.key, required this.baslik, required this.yukle, required this.satir, this.ekle, this.eylemler = const []});
+  final String baslik;
+  final Future<List<Json>> Function() yukle;
+  final Widget Function(BuildContext context, Json satir, Future<void> Function() yenile) satir;
+  final Future<bool> Function(BuildContext context)? ekle;
+  final List<Widget> eylemler;
+  @override
+  State<ListeSayfasi> createState() => ListeSayfasiState();
+}
+
+class ListeSayfasiState extends State<ListeSayfasi> {
+  List<Json> _satirlar = [];
+  bool _mesgul = true;
+  String? _hata;
+
+  @override
+  void initState() {
+    super.initState();
+    yenile();
+  }
+
+  Future<void> yenile() async {
+    setState(() {
+      _mesgul = true;
+      _hata = null;
+    });
+    try {
+      final r = await widget.yukle();
+      if (mounted) setState(() => _satirlar = r);
+    } catch (e) {
+      if (mounted) setState(() => _hata = e.toString());
+    } finally {
+      if (mounted) setState(() => _mesgul = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.baslik), actions: [
+        ...widget.eylemler,
+        IconButton(onPressed: _mesgul ? null : yenile, icon: const Icon(Icons.refresh), tooltip: M.yenile),
+      ]),
+      floatingActionButton: widget.ekle == null
+          ? null
+          : FloatingActionButton(
+              onPressed: () async {
+                if (await widget.ekle!(context)) await yenile();
+              },
+              tooltip: M.ekle,
+              child: const Icon(Icons.add),
+            ),
+      body: RefreshIndicator(
+        onRefresh: yenile,
+        child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+          if (_mesgul) const LinearProgressIndicator(),
+          if (_hata != null) Padding(padding: const EdgeInsets.all(16), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          if (!_mesgul && _hata == null && _satirlar.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text(M.kayitYok)),
+          for (final s in _satirlar) widget.satir(context, s, yenile),
+        ]),
+      ),
+    );
+  }
+}
