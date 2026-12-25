@@ -1,0 +1,31 @@
+# Sunucu kurulumu (cPanel, SSH gerekmez)
+
+Gerekenler: PHP 8.1 ya da üzeri, MySQL 8 ya da MariaDB 10.4 ve üzeri, https ile açılan bir alan adı.
+
+## Adımlar
+
+1. **Veritabanı.** cPanel > "MySQL Databases": yeni bir veritabanı ve yeni bir kullanıcı oluşturun, kullanıcıyı veritabanına "ALL PRIVILEGES" ile ekleyin. Veritabanı adını, kullanıcı adını ve şifreyi not alın. Başka bir sitenin veritabanını kullanmayın.
+2. **Dosyalar.** cPanel > "File Manager" > `public_html`: `bulut-sunucu-kurulum.zip` dosyasını yükleyin, "Extract" ile açın, zip dosyasını silin. `public_html/bulut` klasörü oluşur; başka bir şey taşımanız gerekmez.
+3. **Kurulum sayfası.** Tarayıcıda `https://ALANADINIZ/bulut/kur.php` adresini açın. Veritabanı bilgilerini girin; isterseniz ilk kulübü ve örnek kulübü de aynı ekrandan açın. "Kur"a basın.
+   - Sayfa ayar dosyasını kendisi yazar, tabloları kurar ve kendini kilitler.
+   - Ekranda çıkan geçici şifreleri ve sunucu adresini not alın; bir daha gösterilmez.
+4. **Uygulama.** Telefonda uygulamayı açın, giriş ekranında "Sunucu ayarı"na kurulum sayfasının gösterdiği adresi (`https://ALANADINIZ/bulut/api.php`) yazın; kulüp kodu, telefon ve şifreyle girin.
+
+PHP sürümü 8.1'den eskiyse cPanel > "Select PHP Version" (ya da "MultiPHP Manager") bölümünden yükseltin; `pdo_mysql` eklentisi açık olsun.
+
+## Denetim
+
+- `https://ALANADINIZ/bulut/api.php?r=me` adresi `{"success":false,"message":"Oturum açmanız gerekiyor."}` yazıyorsa sunucu çalışıyor.
+- `https://ALANADINIZ/bulut/sunucu/config.php` adresi "403 Forbidden" vermeli. Vermiyorsa barındırma `.htaccess` dosyasını uygulamıyor demektir; bana haber verin.
+
+## Sonradan yeni kulüp açmak
+
+`public_html/bulut/sunucu/config.php` dosyasında `'setup_key' => ''` satırına en az 16 karakterlik bir anahtar yazın, `kur.php` sayfasını açıp anahtarla kulübü ekleyin, sonra satırı yeniden boşaltın.
+
+## Güncelleme
+
+Yeni paket geldiğinde `public_html/bulut` içindeki `api.php`, `kur.php` ile `sunucu/src` ve `sunucu/schema` klasörlerini yenisiyle değiştirin; `sunucu/config.php` dosyasına dokunmayın. Ardından yukarıdaki gibi anahtar yazıp `kur.php` sayfasını kulüp alanları boşken çalıştırın (tabloları günceller).
+
+## Yedek
+
+cPanel > "Backup" ya da "phpMyAdmin > Export" ile veritabanının düzenli yedeğini alın. Yedek dosyaları çocuklara ait kişisel veri içerir; şifreli ve erişimi kısıtlı bir yerde saklayın.

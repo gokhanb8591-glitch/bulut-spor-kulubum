@@ -7,4 +7,7 @@ return [
     'db_pass'  => 'SIFRE',
     'timezone' => 'Europe/Istanbul',
     'token_days' => 30,
+    // Kurulum sayfası (kur.php) yalnız burada en az 16 karakterlik bir anahtar yazılıyken çalışır.
+    // Kurulum bitince bu satırı yeniden boş bırakın: 'setup_key' => '',
+    'setup_key' => '',
 ];

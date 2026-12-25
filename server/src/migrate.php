@@ -13,7 +13,13 @@ function migrate(PDO $pdo): array {
         $name = basename($file);
         if (in_array($name, $done, true)) continue;
         $sql = preg_replace('/^\s*--.*$/m', '', strtr(file_get_contents($file), $map));
-        foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) $pdo->exec($stmt);
+        foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) {
+            try { $pdo->exec($stmt); }
+            catch (PDOException $e) {
+                // Yarım kalmış bir kurulum yeniden çalıştırıldığında var olan dizin hata sayılmaz.
+                if (!(str_starts_with($stmt, 'CREATE INDEX') && preg_match('/Duplicate|already exists/i', $e->getMessage()))) throw $e;
+            }
+        }
         $pdo->prepare('INSERT INTO schema_migrations(name,applied_at) VALUES(?,?)')->execute([$name, date('Y-m-d H:i:s')]);
         $applied[] = $name;
     }

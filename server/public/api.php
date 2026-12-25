@@ -1,12 +1,14 @@
 <?php
 // İstek biçimi: /api.php?r=trainings  ·  Yanıt: {"success":true,"data":{...}} ya da {"success":false,"message":"..."}
 declare(strict_types=1);
-require_once __DIR__ . '/../src/routes.php';
+// Sunucu klasörü başka yerdeyse (ör. public_html dışında) yanındaki sunucu-yolu.php dosyası yolunu verir.
+$kok = is_file(__DIR__ . '/sunucu-yolu.php') ? require __DIR__ . '/sunucu-yolu.php' : dirname(__DIR__);
+require_once $kok . '/src/routes.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 try {
-    $configFile = __DIR__ . '/../config.php';
+    $configFile = $kok . '/config.php';
     if (!is_file($configFile)) throw new ApiError('Sunucu ayarı eksik (config.php).', 500);
     $config = require $configFile;
     App::boot(new PDO($config['db_dsn'], $config['db_user'] ?? null, $config['db_pass'] ?? null), $config);
