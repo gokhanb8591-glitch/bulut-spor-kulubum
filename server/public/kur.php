@@ -23,7 +23,7 @@ function kurulum_calistir(array $p): string {
     $m = $uygulanan ? 'Tablolar kuruldu: ' . implode(', ', $uygulanan) . "\n" : "Tablolar güncel.\n";
     if (trim((string)($p['kod'] ?? '')) !== '') {
         $sifre = temp_password();
-        create_club((string)$p['kod'], str_field($p, 'name', 150), str_field($p, 'full_name', 150), (string)($p['phone'] ?? ''), $sifre);
+        create_club((string)$p['kod'], str_field($p, 'name', 150), str_field($p, 'full_name', 150), (string)($p['phone'] ?? ''), $sifre, (string)($p['brans'] ?? ''));
         $m .= "\nKulüp açıldı.\nKulüp kodu: " . strtolower(trim((string)$p['kod'])) . "\nYönetici telefonu: " . phone_norm((string)$p['phone']) . "\nGeçici şifre: $sifre\n";
     }
     if (!empty($p['ornek'])) {
@@ -84,6 +84,7 @@ $apiAdresi = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ALANADINIZ') . rtrim(dirnam
 <h2>Yeni kulüp (boş bırakılırsa yalnız tablolar güncellenir)</h2>
 <?php endif; ?>
 <label for="kod">Kulüp kodu (küçük harf, rakam, tire)</label><input type="text" id="kod" name="kod" value="<?= $e($_POST['kod'] ?? '') ?>">
+<label for="brans">Branş</label><select id="brans" name="brans" style="width:100%;padding:10px;font-size:16px"><?php foreach (SPORTS as $k => $t) echo '<option value="' . $e($k) . '"' . (($_POST['brans'] ?? '') === $k ? ' selected' : '') . '>' . $e($t['label']) . '</option>'; ?></select>
 <label for="name">Kulüp adı</label><input type="text" id="name" name="name" value="<?= $e($_POST['name'] ?? '') ?>">
 <label for="full_name">Yönetici adı soyadı</label><input type="text" id="full_name" name="full_name" value="<?= $e($_POST['full_name'] ?? '') ?>">
 <label for="phone">Yönetici telefonu</label><input type="tel" id="phone" name="phone" value="<?= $e($_POST['phone'] ?? '') ?>">

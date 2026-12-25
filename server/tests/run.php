@@ -4,7 +4,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../src/routes.php';
 require_once __DIR__ . '/../src/migrate.php';
 require_once __DIR__ . '/../src/demo.php';
-App::boot(new PDO('sqlite::memory:'), ['timezone' => 'Europe/Istanbul']);
+$yuklemeDizini = sys_get_temp_dir() . '/bsk-test-' . bin2hex(random_bytes(4));
+App::boot(new PDO('sqlite::memory:'), ['timezone' => 'Europe/Istanbul', 'upload_dir' => $yuklemeDizini]);
 migrate(App::$pdo);
 
 $pass = 0; $failures = [];
@@ -143,6 +144,53 @@ check('çıkıştan sonra oturum geçersiz', call('GET', 'me', [], [], $parentA2
 for ($i = 0; $i < 8; $i++) call('POST', 'login', [], ['club_code' => 'kulup-a', 'phone' => '5550000002', 'password' => 'yanlis']);
 check('8 hatalı denemeden sonra kilit', call('POST', 'login', [], ['club_code' => 'kulup-a', 'phone' => '5550000002', 'password' => 'ornek1234'])[0] === 429);
 check('kilit diğer kulübü etkilemez', call('POST', 'login', [], ['club_code' => 'kulup-b', 'phone' => '5550000002', 'password' => 'ornek1234'])[0] === 200);
+
+// ---- 7) Branş şablonu, forma, mevki ----
+$A = login('kulup-a', '5550000001');
+$me = handle('GET', 'me', [], [], $A);
+check('branş şablonu gelir', $me['sport']['key'] === 'basketball' && in_array('Pivot', $me['sport']['positions'], true) && $me['sport']['roster_label'] === 'Kadro');
+check('geçersiz branşla kulüp açılamaz', (function () { try { create_club('kulup-z', 'Z', 'Z Y', '5551112233', 'sifre12345', 'kriket'); return false; } catch (ApiError) { return true; } })());
+create_club('kulup-y', 'Yüzme Kulübü', 'Y Yönetici', '5551112244', 'sifre12345', 'swimming');
+$Y = login('kulup-y', '5551112244', 'sifre12345');
+check('yüzme şablonu: stil ve sporcular', (fn($t) => $t['position_label'] === 'Stil' && $t['team'] === false && $t['roster_label'] === 'Sporcular')(handle('GET', 'me', [], [], $Y)['sport']));
+$a0 = handle('GET', 'athletes', [], [], $A)['rows'][0];
+check('sporcu listesinde forma, mevki ve katılım var', array_key_exists('jersey_no', $a0) && $a0['position'] !== '' && array_key_exists('attendance_rate', $a0) && !array_key_exists('photo_path', $a0));
+$kayit = ['id' => $a0['id'], 'full_name' => $a0['full_name'], 'birth_date' => $a0['birth_date'], 'group_id' => $a0['group_id'], 'guardian_name' => $a0['guardian_name'], 'guardian_phone' => $a0['guardian_phone']];
+check('başka branşın mevkisi reddedilir', call('POST', 'athletes', [], $kayit + ['position' => 'Kaleci'], $A)[0] === 400);
+check('geçerli mevki ve forma kaydedilir', call('POST', 'athletes', [], $kayit + ['position' => 'Pivot', 'jersey_no' => 23], $A)[0] === 200);
+check('forma numarası sınırı', call('POST', 'athletes', [], $kayit + ['jersey_no' => 5000], $A)[0] === 400);
+check('hoca veli telefonunu görmez', (fn($r) => $r && $r[0]['guardian_phone'] === '')(handle('GET', 'athletes', [], [], login('kulup-b', '5550000002'))['rows']));
+
+// ---- 8) Fotoğraf ----
+$img = imagecreatetruecolor(1200, 800); imagefill($img, 0, 0, imagecolorallocate($img, 20, 120, 180));
+ob_start(); imagepng($img); $png = base64_encode((string)ob_get_clean());
+$parentOf = fn(string $tok) => handle('GET', 'athletes', [], [], $tok)['rows'];
+$pA = login('kulup-a', '5550000100'); $kid = $parentOf($pA)[0]; $pA2 = login('kulup-a', '5550000101'); $otherKid = $parentOf($pA2)[0];
+check('fotoğrafsız sporcuda 404', call('GET', 'athlete-photo', ['id' => $kid['id']], [], $A)[0] === 404);
+check('bozuk veri reddedilir', call('POST', 'athletes/photo', [], ['id' => $kid['id'], 'image_base64' => base64_encode(str_repeat('x', 500))], $A)[0] === 400);
+check('PHP dosyası fotoğraf diye yüklenemez', call('POST', 'athletes/photo', [], ['id' => $kid['id'], 'image_base64' => base64_encode('<?php echo 1; ?>' . str_repeat(' ', 200))], $A)[0] === 400);
+check('veli fotoğraf yükleyemez', call('POST', 'athletes/photo', [], ['id' => $kid['id'], 'image_base64' => $png], $pA)[0] === 403);
+$up = call('POST', 'athletes/photo', [], ['id' => $kid['id'], 'image_base64' => $png], $A);
+check('yönetici fotoğraf yükler', $up[0] === 200 && strlen($up[1]['photo_v']) === 8);
+$f = call('GET', 'athlete-photo', ['id' => $kid['id']], [], $A);
+$boyut = $f[0] === 200 ? getimagesize($f[1]['__file']) : [0, 0, 0];
+check('fotoğraf küçültülüp JPEG yapılır', $boyut[2] === IMAGETYPE_JPEG && $boyut[0] === 640 && str_starts_with($f[1]['__file'], $yuklemeDizini . '/' . $clubA . '/'));
+check('veli kendi çocuğunun fotoğrafını görür', call('GET', 'athlete-photo', ['id' => $kid['id']], [], $pA)[0] === 200);
+check('başka veli göremez', $denied(call('GET', 'athlete-photo', ['id' => $kid['id']], [], $pA2)));
+check('B kulübü fotoğrafı göremez', $denied(call('GET', 'athlete-photo', ['id' => $kid['id']], [], $B)));
+check('B kulübü A sporcusuna fotoğraf yükleyemez', $denied(call('POST', 'athletes/photo', [], ['id' => $kid['id'], 'image_base64' => $png], $B)));
+check('oturumsuz fotoğraf yok', call('GET', 'athlete-photo', ['id' => $kid['id']])[0] === 401);
+$eski = $f[1]['__file']; handle('POST', 'athletes/photo', [], ['id' => $kid['id'], 'image_base64' => $png], $A);
+check('yeni fotoğraf eskisini siler', !is_file($eski) && count(glob($yuklemeDizini . '/' . $clubA . '/*.jpg')) === 1);
+
+// ---- 9) Ana sayfa özeti ----
+$h = handle('GET', 'home', [], [], $A);
+check('yönetici özeti', $h['stats']['athletes'] === 18 && is_int($h['stats']['month_rate']) && is_array($h['today']));
+$hb = handle('GET', 'home', [], [], login('kulup-b', '5550000002'));
+check('hoca özeti yalnız kendi grupları', $hb['stats']['athletes'] === 12 && $hb['stats']['pending_corrections'] === 0);
+$hp = handle('GET', 'home', [], [], $pA);
+check('veli özeti yalnız çocukları', count($hp['children']) === 3 && $hp['stats'] === null && $hp['today'] === []);
+array_map('unlink', glob($yuklemeDizini . '/*/*.jpg')); array_map('rmdir', glob($yuklemeDizini . '/*')); @rmdir($yuklemeDizini);
 
 echo "Geçen: $pass\n";
 if ($failures) { echo "KALAN (" . count($failures) . "):\n - " . implode("\n - ", $failures) . "\n"; exit(1); }

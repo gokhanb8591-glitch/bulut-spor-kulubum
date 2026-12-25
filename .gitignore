@@ -8,3 +8,5 @@ app/.flutter-plugins*
 app/pubspec.lock
 *.jks
 *.keystore
+server/uploads/
+server/.kurulu-sema

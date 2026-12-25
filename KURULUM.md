@@ -24,7 +24,7 @@ PHP sürümü 8.1'den eskiyse cPanel > "Select PHP Version" (ya da "MultiPHP Man
 
 ## Güncelleme
 
-Yeni paket geldiğinde `public_html/bulut` içindeki `api.php`, `kur.php` ile `sunucu/src` ve `sunucu/schema` klasörlerini yenisiyle değiştirin; `sunucu/config.php` dosyasına dokunmayın. Ardından yukarıdaki gibi anahtar yazıp `kur.php` sayfasını kulüp alanları boşken çalıştırın (tabloları günceller).
+Yeni `bulut-sunucu-kurulum.zip` dosyasını yine `public_html` içine yükleyip "Extract" ile açın ve var olan dosyaların üzerine yazılmasına izin verin. Ayar dosyası (`sunucu/config.php`) ve yüklenen fotoğraflar (`sunucu/uploads`) pakette olmadığı için yerinde kalır. Tablolar ilk istekte kendiliğinden güncellenir; kurulum sayfasını açmanız gerekmez.
 
 ## Yedek
 

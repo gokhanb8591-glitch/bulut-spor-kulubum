@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'form.dart';
 import 'metinler.dart';
+import 'tema.dart';
 import 'yonetim.dart';
 
 class IdmanlarSayfasi extends StatefulWidget {
@@ -196,60 +197,140 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
     }
   }
 
+  static const _renkler = {'present': Renk.yesil, 'absent': Renk.kirmizi, 'excused': Renk.mavi, 'late': Renk.turuncu};
+  static const _kisa = {'present': 'Geldi', 'absent': 'Gelmedi', 'excused': 'İzinli', 'late': 'Geç'};
+
+  int _say(String durum) => _secim.values.where((v) => v == durum).length;
+
+  Widget _sayac(String durum, Color renk) {
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(color: Renk.panel, borderRadius: BorderRadius.circular(14)),
+        child: Column(children: [
+          Text('${_say(durum)}', style: TextStyle(color: renk, fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(M.yoklamaDurumlari[durum] ?? durum, style: const TextStyle(color: Renk.acikMavi, fontSize: 11)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _satir(Json s, bool duzenlenebilir) {
+    final id = '${s['athlete_id']}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Kart(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(children: [
+          Row(children: [
+            Avatar(api: widget.api, id: s['athlete_id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 44),
+            const SizedBox(width: 10),
+            Expanded(child: Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Renk.lacivert))),
+            if (s['jersey_no'] != null) Text('#${s['jersey_no']}', style: const TextStyle(color: Renk.mavi, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            for (final d in _kisa.entries)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Material(
+                    color: _secim[id] == d.key ? _renkler[d.key] : Renk.soluk,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: !duzenlenebilir || _mesgul ? null : () => setState(() => _secim[id] = d.key),
+                      child: Container(
+                        height: 46,
+                        alignment: Alignment.center,
+                        child: Text(
+                          d.value,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _secim[id] == d.key ? (d.key == 'late' ? Renk.lacivert : Colors.white) : Renk.gri),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final duzenlenebilir = _dogrudan || _duzeltme;
     return Scaffold(
-      appBar: AppBar(title: Text(_idman.isEmpty ? M.yoklama : '${tarihGoster(_idman['training_date'])} ${_idman['start_time']}')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
-        if (_mesgul) const LinearProgressIndicator(),
-        if (_idman.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${M.durum}: ${M.idmanDurumlari[_durum] ?? _durum}', style: Theme.of(context).textTheme.titleMedium)),
-        if (_hata != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-        if (!_mesgul && _satirlar.isEmpty && _hata == null) const Padding(padding: EdgeInsets.all(16), child: Text(M.kayitYok)),
-        for (final s in _satirlar)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${s['full_name']}', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 4, children: [
-                  for (final d in M.yoklamaDurumlari.entries)
-                    ChoiceChip(
-                      label: Text(d.value),
-                      selected: _secim['${s['athlete_id']}'] == d.key,
-                      onSelected: !duzenlenebilir || _mesgul ? null : (_) => setState(() => _secim['${s['athlete_id']}'] = d.key),
-                    ),
+      body: Column(children: [
+        UstBolum(
+          brans: '${widget.api.brans['key'] ?? ''}',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.vazgec),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_idman.isEmpty ? '' : '${tarihGoster(_idman['training_date'])} · ${_idman['start_time']} · ${M.idmanDurumlari[_durum] ?? _durum}', style: const TextStyle(color: Renk.acikMavi, fontSize: 13)),
+                  Text(_idman.isEmpty ? M.yoklamaKisa : '${_idman['group_name'] ?? ''} ${M.yoklamaKisa.toLowerCase()}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                 ]),
-              ]),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              _sayac('present', const Color(0xFF6EE0A0)),
+              _sayac('absent', const Color(0xFFFF9A9A)),
+              _sayac('excused', const Color(0xFF9CCBF0)),
+              _sayac('late', Renk.turuncu),
+            ]),
+          ]),
+        ),
+        if (_mesgul) const LinearProgressIndicator(minHeight: 3),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), children: [
+            if (_hata != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+            if (!_mesgul && _satirlar.isEmpty && _hata == null) const Padding(padding: EdgeInsets.all(16), child: Text(M.kayitYok)),
+            for (final s in _satirlar) _satir(s, duzenlenebilir),
+            if (widget.yonetici && _durum == 'scheduled')
+              TextButton(
+                onPressed: _mesgul
+                    ? null
+                    : () async {
+                        if (!await onayIste(context, '${M.iptalEt}?')) return;
+                        await _calistir(() => widget.api.istek('trainings/cancel', method: 'POST', govde: {'id': widget.idmanId}));
+                      },
+                child: const Text(M.iptalEt),
+              ),
+          ]),
+        ),
+        if (duzenlenebilir || (widget.yonetici && _durum == 'completed'))
+          Container(
+            color: Colors.white,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Row(children: [
+                  if (_dogrudan) Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), onPressed: _mesgul ? null : () => _kaydet(), child: const Text(M.kaydet))),
+                  if (_durum == 'scheduled') ...[
+                    const SizedBox(width: 10),
+                    Expanded(flex: 2, child: FilledButton(onPressed: _mesgul ? null : () => _kaydet(bitir: true), child: const Text(M.idmaniBitir))),
+                  ],
+                  if (_duzeltme) Expanded(child: FilledButton(onPressed: _mesgul ? null : _duzeltmeIste, child: const Text(M.duzeltmeIste))),
+                  if (widget.yonetici && _durum == 'completed') ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: _mesgul ? null : () => _calistir(() => widget.api.istek('attendance/approve', method: 'POST', govde: {'training_id': widget.idmanId}), mesaj: M.kaydedildi),
+                        child: const Text(M.onayla),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
             ),
           ),
-        const SizedBox(height: 12),
-        if (_dogrudan) FilledButton(onPressed: _mesgul ? null : () => _kaydet(), child: const Text(M.kaydet)),
-        if (_durum == 'scheduled') ...[
-          const SizedBox(height: 8),
-          FilledButton.tonal(onPressed: _mesgul ? null : () => _kaydet(bitir: true), child: const Text(M.idmaniBitir)),
-        ],
-        if (_duzeltme) FilledButton(onPressed: _mesgul ? null : _duzeltmeIste, child: const Text(M.duzeltmeIste)),
-        if (widget.yonetici && _durum == 'completed') ...[
-          const SizedBox(height: 8),
-          FilledButton.tonal(
-            onPressed: _mesgul ? null : () => _calistir(() => widget.api.istek('attendance/approve', method: 'POST', govde: {'training_id': widget.idmanId}), mesaj: M.kaydedildi),
-            child: const Text(M.onayla),
-          ),
-        ],
-        if (widget.yonetici && _durum == 'scheduled') ...[
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _mesgul
-                ? null
-                : () async {
-                    if (!await onayIste(context, '${M.iptalEt}?')) return;
-                    await _calistir(() => widget.api.istek('trainings/cancel', method: 'POST', govde: {'id': widget.idmanId}));
-                  },
-            child: const Text(M.iptalEt),
-          ),
-        ],
       ]),
     );
   }

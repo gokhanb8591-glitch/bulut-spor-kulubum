@@ -17,11 +17,24 @@ function migrate(PDO $pdo): array {
             try { $pdo->exec($stmt); }
             catch (PDOException $e) {
                 // Yarım kalmış bir kurulum yeniden çalıştırıldığında var olan dizin hata sayılmaz.
-                if (!(str_starts_with($stmt, 'CREATE INDEX') && preg_match('/Duplicate|already exists/i', $e->getMessage()))) throw $e;
+                $yinelenen = (str_starts_with($stmt, 'CREATE INDEX') || str_starts_with($stmt, 'ALTER TABLE')) && preg_match('/Duplicate|already exists/i', $e->getMessage());
+                if (!$yinelenen) throw $e;
             }
         }
         $pdo->prepare('INSERT INTO schema_migrations(name,applied_at) VALUES(?,?)')->execute([$name, date('Y-m-d H:i:s')]);
         $applied[] = $name;
     }
     return $applied;
+}
+
+/**
+ * Paket güncellendiğinde (schema/ klasörüne yeni dosya geldiğinde) tabloları kendiliğinden günceller.
+ * Uygulanan dosyaların adını küçük bir işaret dosyasında tutar; değişiklik yoksa veritabanına sormaz.
+ */
+function migrate_if_needed(PDO $pdo, string $kok): void {
+    $dosyalar = implode(',', array_map('basename', glob(__DIR__ . '/../schema/*.sql')));
+    $isaret = $kok . '/.kurulu-sema';
+    if (is_file($isaret) && trim((string)@file_get_contents($isaret)) === $dosyalar) return;
+    migrate($pdo);
+    @file_put_contents($isaret, $dosyalar, LOCK_EX);
 }

@@ -6,7 +6,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'ayarlar.dart';
 import 'form.dart';
+import 'kadro.dart';
 import 'metinler.dart';
+import 'ozet.dart';
+import 'tema.dart';
 import 'yonetim.dart';
 import 'yoklama.dart';
 
@@ -59,9 +62,9 @@ class _UygulamaState extends State<Uygulama> {
       locale: const Locale('tr'),
       supportedLocales: const [Locale('tr')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: _renk), useMaterial3: true),
+      theme: temaOlustur(_renk),
       home: widget.api.girisli
-          ? AnaSayfa(key: const ValueKey('ana'), api: widget.api, renkDegisti: (c) => setState(() => _renk = c))
+          ? Kabuk(key: const ValueKey('ana'), api: widget.api, renkDegisti: (c) => setState(() => _renk = c))
           : GirisSayfasi(key: const ValueKey('giris'), api: widget.api),
     );
   }
@@ -119,12 +122,15 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Renk.lacivert,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
+            padding: const EdgeInsets.all(20),
+            child: Container(
               constraints: const BoxConstraints(maxWidth: 420),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Center(child: ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.asset('assets/logo.png', width: 112, height: 112))),
                 const SizedBox(height: 16),
@@ -148,19 +154,20 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
   }
 }
 
-class AnaSayfa extends StatefulWidget {
-  const AnaSayfa({super.key, required this.api, required this.renkDegisti});
+class Kabuk extends StatefulWidget {
+  const Kabuk({super.key, required this.api, required this.renkDegisti});
   final Api api;
   final void Function(Color) renkDegisti;
   @override
-  State<AnaSayfa> createState() => _AnaSayfaState();
+  State<Kabuk> createState() => _KabukState();
 }
 
-class _AnaSayfaState extends State<AnaSayfa> {
+class _KabukState extends State<Kabuk> {
   Json _ben = {};
   Json _kulup = {};
   bool _mesgul = true;
   String? _hata;
+  int _sekme = 0;
 
   @override
   void initState() {
@@ -176,6 +183,7 @@ class _AnaSayfaState extends State<AnaSayfa> {
     try {
       final d = await widget.api.istek('me');
       if (!mounted) return;
+      widget.api.brans = jsonHarita(d['sport']);
       setState(() {
         _ben = jsonHarita(d['user']);
         _kulup = jsonHarita(d['club']);
@@ -188,52 +196,125 @@ class _AnaSayfaState extends State<AnaSayfa> {
     }
   }
 
-  void _ac(Widget sayfa) {
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => sayfa)).then((_) {
-      if (mounted) _yukle();
-    });
-  }
-
-  Future<void> _sifreDegistir() async {
-    final tamam = await formAc(
-      context,
-      baslik: M.sifreDegistir,
-      alanlar: const [Alan('current_password', M.mevcutSifre, tur: AlanTuru.sifre, zorunlu: true), Alan('new_password', M.yeniSifre, tur: AlanTuru.sifre, zorunlu: true)],
-      kaydet: (d) => widget.api.istek('users/password', method: 'POST', govde: d),
+  @override
+  Widget build(BuildContext context) {
+    final api = widget.api;
+    if (_ben.isEmpty) {
+      return Scaffold(
+        backgroundColor: Renk.lacivert,
+        body: Center(
+          child: _mesgul
+              ? const CircularProgressIndicator(color: Colors.white)
+              : Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(_hata ?? M.islemOlmadi, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+                    const SizedBox(height: 16),
+                    FilledButton(onPressed: _yukle, child: const Text(M.yenile)),
+                    TextButton(onPressed: () => api.cikis(), child: const Text(M.cikis, style: TextStyle(color: Colors.white))),
+                  ]),
+                ),
+        ),
+      );
+    }
+    final rol = '${_ben['role']}';
+    final yonetici = rol == 'admin';
+    final saha = yonetici || rol == 'coach';
+    final sayfalar = <Widget>[
+      OzetSayfasi(api: api, ben: _ben, kulup: _kulup, sekmeAc: (i) => setState(() => _sekme = i)),
+      if (saha) IdmanlarSayfasi(api: api, yonetici: yonetici),
+      if (saha) KadroSayfasi(api: api, yonetici: yonetici),
+      DahaSayfasi(api: api, ben: _ben, kulup: _kulup, yenile: _yukle),
+    ];
+    final hedefler = <NavigationDestination>[
+      const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: M.anaSayfa),
+      if (saha) const NavigationDestination(icon: Icon(Icons.fact_check_outlined), selectedIcon: Icon(Icons.fact_check), label: M.yoklamaKisa),
+      if (saha) NavigationDestination(icon: const Icon(Icons.groups_outlined), selectedIcon: const Icon(Icons.groups), label: api.bransMetni('roster_label', M.kadro)),
+      const NavigationDestination(icon: Icon(Icons.menu), label: M.daha),
+    ];
+    final secili = _sekme < sayfalar.length ? _sekme : 0;
+    return Scaffold(
+      body: KeyedSubtree(key: ValueKey(secili), child: sayfalar[secili]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: secili,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFD9ECF8),
+        onDestinationSelected: (i) => setState(() => _sekme = i),
+        destinations: hedefler,
+      ),
     );
-    if (tamam && mounted) bilgiGoster(context, M.sifreDegisti);
+  }
+}
+
+class DahaSayfasi extends StatelessWidget {
+  const DahaSayfasi({super.key, required this.api, required this.ben, required this.kulup, required this.yenile});
+  final Api api;
+  final Json ben;
+  final Json kulup;
+  final Future<void> Function() yenile;
+
+  void _ac(BuildContext context, Widget sayfa) {
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => sayfa)).then((_) => yenile());
   }
 
-  Widget _kart(IconData simge, String baslik, VoidCallback ac) {
-    return Card(child: ListTile(leading: Icon(simge), title: Text(baslik), trailing: const Icon(Icons.chevron_right), onTap: ac));
+  Widget _satir(IconData simge, String baslik, VoidCallback ac) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Kart(
+        onTap: ac,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(children: [
+          Container(width: 40, height: 40, decoration: BoxDecoration(color: const Color(0xFFE8F1FA), borderRadius: BorderRadius.circular(12)), child: Icon(simge, color: Renk.mavi)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(baslik, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Renk.lacivert))),
+          const Icon(Icons.chevron_right, color: Renk.gri),
+        ]),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final api = widget.api;
-    final rol = '${_ben['role'] ?? ''}';
+    final rol = '${ben['role']}';
     final yonetici = rol == 'admin';
-    return Scaffold(
-      appBar: AppBar(title: Text(_kulup['name'] == null ? Ayarlar.uygulamaAdi : '${_kulup['name']}'), actions: [IconButton(onPressed: _mesgul ? null : _yukle, icon: const Icon(Icons.refresh), tooltip: M.yenile)]),
-      body: ListView(padding: const EdgeInsets.all(12), children: [
-        if (_mesgul) const LinearProgressIndicator(),
-        if (_hata != null) Padding(padding: const EdgeInsets.all(12), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-        if (_ben.isNotEmpty) ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text('${_ben['full_name']}'), subtitle: Text(M.roller[rol] ?? rol)),
-        if (yonetici || rol == 'coach') _kart(Icons.fact_check_outlined, M.yoklama, () => _ac(IdmanlarSayfasi(api: api, yonetici: yonetici))),
-        if (yonetici) _kart(Icons.rule, M.duzeltmeler, () => _ac(DuzeltmelerSayfasi(api: api))),
-        if (yonetici || rol == 'coach') _kart(Icons.groups_outlined, M.sporcular, () => _ac(SporcularSayfasi(api: api, yonetici: yonetici))),
-        if (rol == 'parent') _kart(Icons.family_restroom, M.cocuklarim, () => _ac(SporcularSayfasi(api: api, yonetici: false, veli: true))),
-        if (yonetici) ...[
-          _kart(Icons.badge_outlined, M.uyeler, () => _ac(UyelerSayfasi(api: api))),
-          _kart(Icons.category_outlined, M.gruplar, () => _ac(GruplarSayfasi(api: api))),
-          _kart(Icons.place_outlined, M.sahalar, () => _ac(SahalarSayfasi(api: api))),
-          _kart(Icons.schedule, M.idmanSaatleri, () => _ac(SaatlerSayfasi(api: api))),
-          _kart(Icons.settings_outlined, M.kulupAyarlari, () => _ac(KulupAyarSayfasi(api: api, kulup: _kulup))),
-        ],
-        const Divider(),
-        _kart(Icons.password, M.sifreDegistir, _sifreDegistir),
-        _kart(Icons.logout, M.cikis, () => api.cikis()),
-      ]),
-    );
+    return Column(children: [
+      UstBolum(
+        brans: '${api.brans['key'] ?? ''}',
+        child: Row(children: [
+          Avatar(api: api, id: 0, ad: '${ben['full_name']}', boyut: 52),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${ben['full_name']}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+              Text('${M.roller[rol] ?? rol} · ${kulup['name']} · ${api.bransMetni('label', '')}', style: const TextStyle(color: Renk.acikMavi, fontSize: 13)),
+            ]),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+          if (yonetici) ...[
+            const Baslik(M.yonetim),
+            _satir(Icons.rule, M.duzeltmeler, () => _ac(context, DuzeltmelerSayfasi(api: api))),
+            _satir(Icons.badge_outlined, M.uyeler, () => _ac(context, UyelerSayfasi(api: api))),
+            _satir(Icons.category_outlined, M.gruplar, () => _ac(context, GruplarSayfasi(api: api))),
+            _satir(Icons.place_outlined, M.sahalar, () => _ac(context, SahalarSayfasi(api: api))),
+            _satir(Icons.schedule, M.idmanSaatleri, () => _ac(context, SaatlerSayfasi(api: api))),
+            _satir(Icons.settings_outlined, M.kulupAyarlari, () => _ac(context, KulupAyarSayfasi(api: api, kulup: kulup))),
+          ],
+          const Baslik(M.hesap),
+          _satir(Icons.password, M.sifreDegistir, () async {
+            final tamam = await formAc(
+              context,
+              baslik: M.sifreDegistir,
+              alanlar: const [Alan('current_password', M.mevcutSifre, tur: AlanTuru.sifre, zorunlu: true), Alan('new_password', M.yeniSifre, tur: AlanTuru.sifre, zorunlu: true)],
+              kaydet: (d) => api.istek('users/password', method: 'POST', govde: d),
+            );
+            if (tamam && context.mounted) bilgiGoster(context, M.sifreDegisti);
+          }),
+          _satir(Icons.logout, M.cikis, () => api.cikis()),
+        ]),
+      ),
+    ]);
   }
 }

@@ -24,7 +24,6 @@ class KulupAyarSayfasi extends StatelessWidget {
       ilk: kulup,
       alanlar: const [
         Alan('name', M.kulupAdi, zorunlu: true),
-        Alan('sport', M.brans),
         Alan('color_primary', M.anaRenk),
         Alan('color_secondary', M.ikinciRenk),
         Alan('currency', M.paraBirimi),
@@ -203,59 +202,36 @@ class UyelerSayfasi extends StatelessWidget {
   }
 }
 
-class SporcularSayfasi extends StatelessWidget {
-  const SporcularSayfasi({super.key, required this.api, required this.yonetici, this.veli = false});
-  final Api api;
-  final bool yonetici;
-  final bool veli;
-
-  Future<bool> _form(BuildContext context, Json? ilk) async {
-    final gruplar = await secenekYukle(api, 'groups');
-    if (!context.mounted) return false;
-    Json sonuc = {};
-    final tamam = await formAc(
-      context,
-      baslik: M.sporcular,
-      alanlar: [
-        const Alan('full_name', M.adSoyad, zorunlu: true),
-        const Alan('birth_date', M.dogumTarihi, tur: AlanTuru.tarih, zorunlu: true),
-        Alan('group_id', M.grup, tur: AlanTuru.secim, secenekler: gruplar, zorunlu: true),
-        const Alan('guardian_name', M.veliAdi),
-        const Alan('guardian_phone', M.veliTelefonu),
-        const Alan('is_active', M.aktif, tur: AlanTuru.anahtar),
-      ],
-      ilk: ilk ?? {'is_active': true},
-      kaydet: (d) async => sonuc = await api.istek('athletes', method: 'POST', govde: d),
-    );
-    if (tamam && sonuc['parent_initial_password'] != null && context.mounted) {
-      await sifreGoster(context, M.veliHesabiAcildi, '${sonuc['parent_initial_password']}');
-    }
-    return tamam;
+/// Sporcu ekleme ve düzenleme formu. Mevki ve forma alanları kulübün branş şablonundan gelir.
+Future<bool> sporcuFormu(BuildContext context, Api api, Json? ilk) async {
+  final gruplar = await secenekYukle(api, 'groups');
+  if (!context.mounted) return false;
+  if (gruplar.isEmpty) {
+    bilgiGoster(context, M.grupYok);
+    return false;
   }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListeSayfasi(
-      baslik: veli ? M.cocuklarim : M.sporcular,
-      yukle: () async => jsonSatirlar((await api.istek('athletes'))['rows']),
-      ekle: yonetici ? (c) => _form(c, null) : null,
-      satir: (c, s, yenile) => ListTile(
-        title: Text('${s['full_name']}'),
-        subtitle: Text('${s['group_name']} · ${tarihGoster(s['birth_date'])}'),
-        leading: durumEtiketi(c, s),
-        trailing: IconButton(
-          icon: const Icon(Icons.history),
-          tooltip: M.yoklamaGecmisi,
-          onPressed: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => SporcuGecmisSayfasi(api: api, sporcu: s))),
-        ),
-        onTap: !yonetici
-            ? () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => SporcuGecmisSayfasi(api: api, sporcu: s)))
-            : () async {
-                if (await _form(c, s)) await yenile();
-              },
-      ),
-    );
+  final mevkiler = api.mevkiler;
+  Json sonuc = {};
+  final tamam = await formAc(
+    context,
+    baslik: api.bransMetni('roster_label', M.sporcular),
+    alanlar: [
+      const Alan('full_name', M.adSoyad, zorunlu: true),
+      const Alan('birth_date', M.dogumTarihi, tur: AlanTuru.tarih, zorunlu: true),
+      Alan('group_id', M.grup, tur: AlanTuru.secim, secenekler: gruplar, zorunlu: true),
+      if (jsonEvet(api.brans['jersey'])) const Alan('jersey_no', M.formaNo, tur: AlanTuru.sayi),
+      if (mevkiler.isNotEmpty) Alan('position', api.bransMetni('position_label', 'Mevki'), tur: AlanTuru.secim, secenekler: {for (final m in mevkiler) m: m}),
+      const Alan('guardian_name', M.veliAdi),
+      const Alan('guardian_phone', M.veliTelefonu),
+      const Alan('is_active', M.aktif, tur: AlanTuru.anahtar),
+    ],
+    ilk: ilk ?? {'is_active': true},
+    kaydet: (d) async => sonuc = await api.istek('athletes', method: 'POST', govde: d),
+  );
+  if (tamam && sonuc['parent_initial_password'] != null && context.mounted) {
+    await sifreGoster(context, M.veliHesabiAcildi, '${sonuc['parent_initial_password']}');
   }
+  return tamam;
 }
 
 class SporcuGecmisSayfasi extends StatelessWidget {

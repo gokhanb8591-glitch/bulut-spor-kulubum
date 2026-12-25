@@ -2,10 +2,10 @@
 declare(strict_types=1);
 /** Satış gösterimi için uydurma isimlerle örnek kulüp. Gerçek kişi verisi içermez. */
 function seed_demo(string $code = 'ornek', string $adminPhone = '5550000001', string $password = 'ornek1234'): array {
-    create_club($code, 'Örnek Gençlik Spor Kulübü', 'Deniz Yönetici', $adminPhone, $password);
+    create_club($code, 'Örnek Gençlik Spor Kulübü', 'Deniz Yönetici', $adminPhone, $password, 'basketball');
     $tok = handle('POST', 'login', [], ['club_code' => $code, 'phone' => $adminPhone, 'password' => $password], null)['auth']['access_token'];
     $post = fn(string $r, array $b) => handle('POST', $r, [], $b, $tok);
-    $post('club', ['name' => 'Örnek Gençlik Spor Kulübü', 'sport' => 'Basketbol', 'currency' => 'TRY', 'dues_amount' => 1500, 'dues_day' => 5, 'passive_after_days' => 60]);
+    $post('club', ['name' => 'Örnek Gençlik Spor Kulübü', 'currency' => 'TRY', 'dues_amount' => 1500, 'dues_day' => 5, 'passive_after_days' => 60]);
     $venues = []; foreach (['Merkez Salon', 'Açık Saha'] as $v) $venues[] = $post('venues', ['name' => $v])['id'];
     $groups = [];
     foreach ([['U10', 2016, 2017], ['U12', 2014, 2015], ['U14', 2012, 2013]] as [$n, $f, $t]) $groups[$n] = $post('groups', ['name' => $n, 'birth_year_from' => $f, 'birth_year_to' => $t])['id'];
@@ -21,6 +21,7 @@ function seed_demo(string $code = 'ornek', string $adminPhone = '5550000001', st
         $g = ['U10', 'U12', 'U14'][$n % 3]; $year = ['U10' => 2016, 'U12' => 2014, 'U14' => 2012][$g];
         $surname = $last[$n % count($last)];
         $r = $post('athletes', ['full_name' => "$name $surname", 'birth_date' => sprintf('%d-%02d-%02d', $year, $n % 12 + 1, $n % 27 + 1), 'group_id' => $groups[$g],
+            'jersey_no' => $n + 4, 'position' => SPORTS['basketball']['positions'][$n % 5],
             'guardian_name' => "Veli $surname", 'guardian_phone' => sprintf('55500001%02d', $n % count($last))]);
         if ($r['parent_initial_password']) handle('POST', 'users/password', [], ['id' => $r['parent_user_id']], $tok); // gösterim velisi; şifre aşağıda sabitlenir
     }

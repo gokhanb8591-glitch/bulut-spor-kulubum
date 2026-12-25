@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/sports.php';
 
 final class ApiError extends RuntimeException {
     public function __construct(string $message, public int $status = 400) { parent::__construct($message); }
@@ -112,15 +113,49 @@ function create_user(int $clubId, string $role, string $name, string $phone, str
       [$clubId, $role, $name, $phone, password_hash($password, PASSWORD_DEFAULT), now()]);
     return (int)App::$pdo->lastInsertId();
 }
-function create_club(string $code, string $name, string $adminName, string $adminPhone, string $adminPassword): array {
+function create_club(string $code, string $name, string $adminName, string $adminPhone, string $adminPassword, string $sport = 'individual'): array {
+    if (!isset(SPORTS[$sport])) fail('Branş seçin.');
     $code = strtolower(trim($code));
     if (!preg_match('/^[a-z0-9-]{3,40}$/', $code)) fail('Kulüp kodu 3-40 karakter; küçük harf, rakam ve tire olabilir.');
     if (q('SELECT 1 FROM clubs WHERE code=?', [$code])->fetchColumn()) fail('Bu kulüp kodu kullanılıyor.', 409);
-    return tx(function () use ($code, $name, $adminName, $adminPhone, $adminPassword) {
-        q('INSERT INTO clubs(code,name,created_at) VALUES(?,?,?)', [$code, $name, now()]);
+    return tx(function () use ($code, $name, $adminName, $adminPhone, $adminPassword, $sport) {
+        q('INSERT INTO clubs(code,name,sport,created_at) VALUES(?,?,?,?)', [$code, $name, $sport, now()]);
         $clubId = (int)App::$pdo->lastInsertId();
         $userId = create_user($clubId, 'admin', $adminName, phone_norm($adminPhone), $adminPassword);
         return ['club_id' => $clubId, 'admin_user_id' => $userId];
     });
 }
 function temp_password(): string { return substr(strtr(base64_encode(random_bytes(9)), '+/', 'xy'), 0, 10); }
+
+// ---- Fotoğraf ----------------------------------------------------------------
+
+function upload_dir(): string { return rtrim((string)(App::$config['upload_dir'] ?? (dirname(__DIR__) . '/uploads')), '/'); }
+/** base64 görseli doğrular, küçültür, EXIF bilgisini atar ve kulübün klasörüne JPEG olarak yazar. Göreli yolu döner. */
+function store_photo(int $clubId, string $base64): string {
+    $raw = base64_decode(preg_replace('/^data:image\/\w+;base64,/', '', $base64) ?? '', true);
+    if ($raw === false || strlen($raw) < 100) fail('Fotoğraf okunamadı.');
+    if (strlen($raw) > 4 * 1024 * 1024) fail('Fotoğraf en fazla 4 MB olabilir.');
+    $info = @getimagesizefromstring($raw);
+    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) fail('Yalnız JPEG, PNG ya da WebP fotoğraf yüklenebilir.');
+    if ($info[0] > 6000 || $info[1] > 6000) fail('Fotoğraf çok büyük.');
+    if (function_exists('imagecreatefromstring')) {
+        $src = @imagecreatefromstring($raw);
+        if (!$src) fail('Fotoğraf okunamadı.');
+        $w = imagesx($src); $h = imagesy($src); $k = min(1, 640 / max($w, $h));
+        $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k));
+        $dst = imagecreatetruecolor($nw, $nh);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        ob_start(); imagejpeg($dst, null, 84); $raw = (string)ob_get_clean();
+    } elseif ($info[2] !== IMAGETYPE_JPEG || strlen($raw) > 1024 * 1024) {
+        fail('Sunucuda görsel işleme (GD) kapalı; en fazla 1 MB JPEG yükleyin.');
+    }
+    $dir = upload_dir() . '/' . $clubId;
+    if (!is_dir($dir) && !@mkdir($dir, 0750, true)) fail('Fotoğraf klasörü oluşturulamadı.', 500);
+    $rel = $clubId . '/' . bin2hex(random_bytes(16)) . '.jpg';
+    if (@file_put_contents(upload_dir() . '/' . $rel, $raw, LOCK_EX) === false) fail('Fotoğraf kaydedilemedi.', 500);
+    return $rel;
+}
+function delete_photo(?string $rel): void {
+    if ($rel && preg_match('#^\d+/[a-f0-9]{32}\.jpg$#', $rel)) @unlink(upload_dir() . '/' . $rel);
+}

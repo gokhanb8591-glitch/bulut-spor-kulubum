@@ -30,6 +30,19 @@ class Api {
   String sunucu = Ayarlar.varsayilanSunucu;
   bool get girisli => _anahtar != null;
 
+  /// Kulübün branş şablonu (mevkiler, terimler). Giriş sonrası `me` yanıtından doldurulur.
+  Json brans = {};
+  String bransMetni(String anahtar, String yedek) => brans[anahtar] == null ? yedek : '${brans[anahtar]}';
+  List<String> get mevkiler => [for (final m in (brans['positions'] is List ? brans['positions'] as List : const [])) '$m'];
+
+  /// Fotoğraflar yalnız oturum anahtarıyla indirilebilir.
+  Map<String, String> get yetkiBasliklari => {if (_anahtar != null) 'Authorization': 'Bearer $_anahtar'};
+  String fotoAdresi(dynamic sporcuId, dynamic surum) {
+    final taban = Uri.tryParse(sunucu);
+    if (taban == null) return '';
+    return taban.replace(queryParameters: {'r': 'athlete-photo', 'id': '$sporcuId', 'v': '$surum'}).toString();
+  }
+
   Future<void> yukle() async {
     _anahtar = await _depo.read(key: _anahtarKey);
     final kayitli = await _depo.read(key: _sunucuKey);

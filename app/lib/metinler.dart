@@ -45,6 +45,32 @@ class M {
   static const idmanSaatleri = 'İdman Saatleri';
   static const kulupAyarlari = 'Kulüp Ayarları';
   static const cocuklarim = 'Çocuklarım';
+  // Yeni görünüm
+  static const anaSayfa = 'Ana sayfa';
+  static const yoklamaKisa = 'Yoklama';
+  static const kadro = 'Kadro';
+  static const daha = 'Daha';
+  static const merhaba = 'Merhaba';
+  static const sporcu = 'sporcu';
+  static const aylikKatilim = 'aylık katılım';
+  static const bugunIdman = 'bugünkü idman';
+  static const bekleyenIstek = 'bekleyen istek';
+  static const bugunkuIdmanlar = 'Bugünkü idmanlar';
+  static const bugunIdmanYok = 'Bugün idman yok.';
+  static const yoklamaBekliyor = 'Yoklama bekliyor';
+  static const katilim = 'katılım';
+  static const formaNo = 'Forma numarası';
+  static const fotoDegistir = 'Fotoğraf Yükle';
+  static const kameradan = 'Kamerayla çek';
+  static const galeriden = 'Galeriden seç';
+  static const fotoYuklendi = 'Fotoğraf yüklendi.';
+  static const duzenle = 'Düzenle';
+  static const sporcuEkle = 'Sporcu';
+  static const grupYok = 'Önce bir grup ekleyin.';
+  static const bilgiler = 'Bilgiler';
+  static const yonetim = 'Yönetim';
+  static const hesap = 'Hesap';
+  static const yas = 'yaş';
   // Kulüp
   static const kulupAdi = 'Kulüp adı';
   static const brans = 'Branş';
