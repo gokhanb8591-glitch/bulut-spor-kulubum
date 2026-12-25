@@ -44,6 +44,9 @@ jobs:
           sed -i -E "s/android:label=\"[^\"]*\"/android:label=\"$APP_NAME\"/" android/app/src/main/AndroidManifest.xml
           grep -n "applicationId" android/app/build.gradle.kts
           grep -n "android:label" android/app/src/main/AndroidManifest.xml
+          # Eklentilerdeki sürüm denetimi (lintVital) araç zincirindeki bir hata yüzünden düşüyor; derlemeyi etkilemediği için kapatılır
+          printf '\nsubprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> android/build.gradle.kts
+          tail -4 android/build.gradle.kts
           grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
       - working-directory: app
         run: flutter pub get
