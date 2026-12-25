@@ -82,3 +82,18 @@ jobs:
           git add bulut-spor-kulubum.apk
           git commit -qm "APK ${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk
+      - name: Küçük APK derle (arm64)
+        working-directory: app
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/bulut-spor-kulubum-butun-telefonlar.apk
+          flutter build apk --release --target-platform android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/bulut-spor-kulubum.apk
+          ls -l /tmp/*.apk
+      - name: APK'ları sürüm sayfasına koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Etiket sabit kalır; böylece indirme bağlantısı her sürümde aynıdır
+          gh release view son-surum >/dev/null 2>&1 || gh release create son-surum --target "$GITHUB_SHA" --title "Son sürüm" --notes "Telefona bulut-spor-kulubum.apk dosyasını indirin. O dosya kurulmazsa (eski telefonlar) bulut-spor-kulubum-butun-telefonlar.apk dosyasını deneyin."
+          gh release upload son-surum /tmp/bulut-spor-kulubum.apk /tmp/bulut-spor-kulubum-butun-telefonlar.apk --clobber
