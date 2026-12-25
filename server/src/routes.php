@@ -75,8 +75,8 @@ function r_club_save(array $u, array $b): array {
     need_role($u, 'admin');
     $name = str_field($b, 'name', 150);
     $sport = str_field($b, 'sport', 80, false);
-    $c1 = str_field($b, 'color_primary', 9, false) ?: '#FF5A36';
-    $c2 = str_field($b, 'color_secondary', 9, false) ?: '#2A120B';
+    $c1 = str_field($b, 'color_primary', 9, false) ?: '#167BB2';
+    $c2 = str_field($b, 'color_secondary', 9, false) ?: '#121F3C';
     foreach ([$c1, $c2] as $c) if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $c)) fail('Renk #RRGGBB biçiminde olmalı.');
     $currency = strtoupper(str_field($b, 'currency', 3, false) ?: 'TRY');
     if (!preg_match('/^[A-Z]{3}$/', $currency)) fail('Para birimi üç harfli kod olmalı (ör. TRY).');

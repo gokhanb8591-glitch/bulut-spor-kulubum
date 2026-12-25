@@ -30,15 +30,15 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/logo.png"
-  adaptive_icon_background: "#FF5A36"
+  adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/logo_on.png"
 
 flutter_native_splash:
-  color: "#FF5A36"
+  color: "#FFFFFF"
   image: assets/logo_on.png
   android: true
   ios: false
   android_12:
-    color: "#FF5A36"
+    color: "#FFFFFF"
     image: assets/logo_on.png
-    icon_background_color: "#FF5A36"
+    icon_background_color: "#FFFFFF"
