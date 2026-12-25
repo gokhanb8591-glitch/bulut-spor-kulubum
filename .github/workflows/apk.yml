@@ -64,6 +64,20 @@ jobs:
           # Sabit anahtar olmazsa her derleme ayrı imzalanır ve yeni sürüm eskisinin üzerine kurulamaz
           mkdir -p ~/.android
           cp app/deneme-imza/deneme.keystore ~/.android/debug.keystore
+          # Ev klasöründeki anahtar derlemeler arasında değişebiliyor; bu yüzden dosya Gradle'a açıkça gösterilir
+          cat >> app/android/app/build.gradle.kts <<'EOF'
+
+          android {
+              signingConfigs {
+                  getByName("debug") {
+                      storeFile = rootProject.file("../deneme-imza/deneme.keystore")
+                      storePassword = "android"
+                      keyAlias = "androiddebugkey"
+                      keyPassword = "android"
+                  }
+              }
+          }
+          EOF
       - name: APK derle
         working-directory: app
         run: flutter build apk --release --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
@@ -89,6 +103,14 @@ jobs:
           flutter build apk --release --target-platform android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/bulut-spor-kulubum.apk
           ls -l /tmp/*.apk
+      - name: İki APK da sabit anahtarla mı imzalı
+        run: |
+          beklenen=$(keytool -exportcert -alias androiddebugkey -keystore app/deneme-imza/deneme.keystore -storepass android | sha256sum | cut -d' ' -f1)
+          araci=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          for f in /tmp/bulut-spor-kulubum*.apk; do
+            "$araci" verify --print-certs "$f" | tee /tmp/imza.txt
+            grep -q "$beklenen" /tmp/imza.txt || { echo "$f başka anahtarla imzalı"; exit 1; }
+          done
       - name: APK'ları sürüm sayfasına koy
         env:
           GH_TOKEN: ${{ github.token }}
