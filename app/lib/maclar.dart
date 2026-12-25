@@ -82,7 +82,8 @@ class MacTablosu extends StatelessWidget {
             shape: BoxShape.circle,
             border: Border.all(color: biz ? Renk.turuncu : const Color(0x66FFFFFF), width: 3),
           ),
-          child: Text(basHarfler(ad), style: TextStyle(color: biz ? Renk.lacivert : Colors.white, fontWeight: FontWeight.w800, fontSize: arma * 0.34)),
+          clipBehavior: Clip.antiAlias,
+          child: biz && api.kulup['logo_v'] != null ? KulupArmasi(api: api, boyut: arma * 0.66) : Text(basHarfler(ad), style: TextStyle(color: biz ? Renk.lacivert : Colors.white, fontWeight: FontWeight.w800, fontSize: arma * 0.34)),
         ),
         const SizedBox(height: 8),
         Text(ad, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13, height: 1.2)),
@@ -98,7 +99,7 @@ class MacTablosu extends StatelessWidget {
           width: arma,
           height: arma,
           decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: Icon(bransSimgesi('${api.brans['key']}'), color: Renk.mavi, size: arma * 0.56),
+          child: Icon(bransSimgesi('${api.brans['key']}'), color: Renk.ana, size: arma * 0.56),
         ),
         const SizedBox(height: 10),
         Text('${mac['title']}', textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 20)),
@@ -206,7 +207,7 @@ class MacSatiri extends StatelessWidget {
       MacSonucu.galibiyet => Renk.yesil,
       MacSonucu.maglubiyet => Renk.kirmizi,
       _ when !takim && '${mac['status']}' == 'played' => Renk.yesil,
-      _ => '${mac['status']}' == 'cancelled' ? Renk.kirmizi : Renk.mavi,
+      _ => '${mac['status']}' == 'cancelled' ? Renk.kirmizi : Renk.ana,
     };
     final alt = [
       '${mac['group_name']}',
@@ -245,7 +246,7 @@ class MacSatiri extends StatelessWidget {
           if (sonuc != null)
             Text(ev ? '${mac['our_score']}-${mac['their_score']}' : '${mac['their_score']}-${mac['our_score']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: kenar))
           else if ('${mac['status']}' != 'played')
-            Text('${mac['start_time']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Renk.mavi)),
+            Text('${mac['start_time']}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Renk.ana)),
         ]),
       ),
     );
@@ -265,6 +266,7 @@ class MaclarSayfasi extends StatefulWidget {
 class _MaclarSayfasiState extends State<MaclarSayfasi> {
   bool _gecmis = false;
   List<Json> _satirlar = [];
+  Json _ozet = {};
   bool _mesgul = true;
   String? _hata;
   int _sira = 0;
@@ -285,7 +287,13 @@ class _MaclarSayfasiState extends State<MaclarSayfasi> {
     });
     try {
       final r = jsonSatirlar((await widget.api.istek('matches', sorgu: {'scope': _gecmis ? 'past' : 'upcoming'}))['rows']);
-      if (mounted && sira == _sira) setState(() => _satirlar = r);
+      final o = _gecmis ? await widget.api.istek('matches/summary') : <String, dynamic>{};
+      if (mounted && sira == _sira) {
+        setState(() {
+          _satirlar = r;
+          _ozet = o;
+        });
+      }
     } catch (e) {
       if (mounted && sira == _sira) setState(() => _hata = e.toString());
     } finally {
@@ -348,7 +356,7 @@ class _MaclarSayfasiState extends State<MaclarSayfasi> {
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: Renk.panel, borderRadius: BorderRadius.circular(999)),
+              decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(999)),
               child: Row(children: [_sekmeDugmesi(M.yaklasan, false), _sekmeDugmesi(M.sonuclar, true)]),
             ),
           ]),
@@ -361,6 +369,7 @@ class _MaclarSayfasiState extends State<MaclarSayfasi> {
               if (_hata != null) Padding(padding: const EdgeInsets.all(8), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
               if (!_mesgul && _hata == null && _satirlar.isEmpty) BosDurum(simge: bransSimgesi('${api.brans['key']}'), metin: _gecmis ? M.sonucYok : M.yaklasanYok),
               if (buyuk) Padding(padding: const EdgeInsets.only(bottom: 16), child: BuyukMacKarti(api: api, mac: _satirlar.first, kulupAdi: widget.kulupAdi, onTap: () => _ac(_satirlar.first))),
+              if (_gecmis && takimBransi(api) && (int.tryParse('${_ozet['played']}') ?? 0) > 0) MacOzeti(api: api, ozet: _ozet),
               for (final m in _satirlar.skip(buyuk ? 1 : 0)) MacSatiri(api: api, mac: m, onTap: () => _ac(m)),
             ]),
           ),
@@ -370,8 +379,55 @@ class _MaclarSayfasiState extends State<MaclarSayfasi> {
   }
 }
 
+/// Galibiyet dökümü ve en skorer sporcular.
+class MacOzeti extends StatelessWidget {
+  const MacOzeti({super.key, required this.api, required this.ozet});
+  final Api api;
+  final Json ozet;
+  Widget _sayi(String anahtar, String ad, Color renk) => Expanded(
+        child: Column(children: [
+          Text('${ozet[anahtar]}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Renk.lacivert)),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(color: renk, shape: BoxShape.circle)),
+            const SizedBox(width: 5),
+            Flexible(child: Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.gri, fontSize: 12))),
+          ]),
+        ]),
+      );
+  @override
+  Widget build(BuildContext context) {
+    final skorerler = jsonSatirlar(ozet['scorers']);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Kart(child: Row(children: [_sayi('won', M.galibiyetKisa, Renk.yesil), _sayi('drawn', M.beraberlikKisa, const Color(0xFFB5BFD0)), _sayi('lost', M.maglubiyetKisa, Renk.kirmizi)])),
+      if (skorerler.isNotEmpty) ...[
+        const Baslik(M.enSkorerler),
+        SizedBox(
+          height: 164,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final s in skorerler)
+              Container(
+                width: 116,
+                margin: const EdgeInsets.only(right: 10),
+                child: Kart(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(children: [
+                    Avatar(api: api, id: s['id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 70, sporcu: true, forma: s['jersey_no']),
+                    const SizedBox(height: 6),
+                    Text('${s['full_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Renk.lacivert)),
+                    Text('${s['points']} ${api.bransMetni('player_score_label', M.puan)}', style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w900, fontSize: 16)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ],
+      const SizedBox(height: 16),
+    ]);
+  }
+}
+
 /// Ekleme ve düzenleme formu; alanlar branşa göre değişir.
-Future<bool> macFormu(BuildContext context, Api api, Json? ilk) async {
+Future<bool> macFormu(BuildContext context, Api api, Json? ilk, {String? tarih}) async {
   Map<String, String> gruplar;
   try {
     gruplar = await secenekYukle(api, 'groups');
@@ -399,7 +455,7 @@ Future<bool> macFormu(BuildContext context, Api api, Json? ilk) async {
       const Alan('place', M.yer),
       const Alan('note', M.not, tur: AlanTuru.uzunMetin),
     ],
-    ilk: ilk ?? {'is_home': true, if (gruplar.length == 1) 'group_id': gruplar.keys.first},
+    ilk: ilk ?? {'is_home': true, if (tarih != null) 'match_date': tarih, if (gruplar.length == 1) 'group_id': gruplar.keys.first},
     kaydet: (d) => api.istek('matches', method: 'POST', govde: d),
   );
 }
@@ -487,6 +543,18 @@ class _MacDetaySayfasiState extends State<MacDetaySayfasi> {
     if (r == true && mounted) await _yukle();
   }
 
+  Future<void> _skorlar(List<Json> kadro) async {
+    final birim = widget.api.bransMetni('player_score_label', M.puan);
+    final tamam = await formAc(
+      context,
+      baslik: M.skorGir,
+      alanlar: [for (final s in kadro) Alan('${s['id']}', '${s['full_name']} ($birim)', tur: AlanTuru.sayi)],
+      ilk: {for (final s in kadro) '${s['id']}': s['points']},
+      kaydet: (d) => widget.api.istek('matches/points', method: 'POST', govde: {'id': widget.macId, 'points': d}),
+    );
+    if (tamam && mounted) await _yukle();
+  }
+
   Future<void> _sil() async {
     if (!await onayIste(context, M.kaliciSil, evet: M.sil) || !mounted) return;
     setState(() => _mesgul = true);
@@ -519,7 +587,7 @@ class _MacDetaySayfasiState extends State<MacDetaySayfasi> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(simge, color: Renk.mavi, size: 22),
+        Icon(simge, color: Renk.ana, size: 22),
         const SizedBox(width: 12),
         Expanded(child: Text(metin, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Renk.lacivert))),
       ]),
@@ -629,10 +697,10 @@ class _MacDetaySayfasiState extends State<MacDetaySayfasi> {
                           SizedBox(
                             width: en,
                             child: Column(children: [
-                              Avatar(api: api, id: s['id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 72),
+                              Avatar(api: api, id: s['id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 78, sporcu: true, forma: s['jersey_no']),
                               const SizedBox(height: 6),
                               Text('${s['full_name']}', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, height: 1.2, color: Renk.lacivert)),
-                              if (s['jersey_no'] != null) Text('#${s['jersey_no']}', style: const TextStyle(color: Renk.mavi, fontWeight: FontWeight.w800, fontSize: 13)),
+                              if ((int.tryParse('${s['points']}') ?? 0) > 0) Text('${s['points']} ${api.bransMetni('player_score_label', M.puan)}', style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w800, fontSize: 13)),
                             ]),
                           ),
                       ]);
@@ -642,6 +710,16 @@ class _MacDetaySayfasiState extends State<MacDetaySayfasi> {
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: FilledButton.icon(onPressed: _mesgul ? null : _kadro, icon: const Icon(Icons.group_add_outlined), label: const Text(M.kadroSec)),
+                  ),
+                if (_yazar && takim && durum == 'played' && kadro.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                      onPressed: _mesgul ? null : () => _skorlar(kadro),
+                      icon: const Icon(Icons.leaderboard),
+                      label: const Text(M.skorGir),
+                    ),
                   ),
               ],
             ]),
@@ -709,7 +787,7 @@ class _KadroSecSayfasiState extends State<KadroSecSayfasi> {
                 renk: secili ? const Color(0xFFDDF0FB) : Colors.white,
                 onTap: _mesgul ? null : () => setState(() => secili ? _secili.remove(id) : _secili.add(id)),
                 child: Row(children: [
-                  Avatar(api: widget.api, id: s['id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 52),
+                  Avatar(api: widget.api, id: s['id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 60, sporcu: true, forma: s['jersey_no']),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -717,7 +795,7 @@ class _KadroSecSayfasiState extends State<KadroSecSayfasi> {
                       Text([if (s['jersey_no'] != null) '#${s['jersey_no']}', if ('${s['position'] ?? ''}'.isNotEmpty) '${s['position']}'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
                     ]),
                   ),
-                  Icon(secili ? Icons.check_circle : Icons.circle_outlined, color: secili ? Renk.mavi : const Color(0xFFB5BFD0), size: 30),
+                  Icon(secili ? Icons.check_circle : Icons.circle_outlined, color: secili ? Renk.ana : const Color(0xFFB5BFD0), size: 30),
                 ]),
               ),
             );

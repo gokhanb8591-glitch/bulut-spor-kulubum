@@ -2,6 +2,10 @@
 declare(strict_types=1);
 require_once __DIR__ . '/core.php';
 require_once __DIR__ . '/matches.php';
+require_once __DIR__ . '/notify.php';
+require_once __DIR__ . '/dues.php';
+require_once __DIR__ . '/insights.php';
+require_once __DIR__ . '/demo.php';
 
 const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
 
@@ -52,6 +56,32 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST news' => r_news_save($u, $body),
         'POST news/delete' => r_news_delete($u, $body),
         'GET news-photo' => r_news_photo($u, $query),
+        'GET matches/summary' => r_match_summary($u),
+        'POST matches/points' => r_match_points($u, $body),
+        'GET calendar' => r_calendar($u, $query),
+        'GET stats' => r_stats($u, $query),
+        'GET athlete-card' => r_athlete_card($u, $query),
+        'POST athletes/erase' => r_athlete_erase($u, $body),
+        'POST club/logo' => r_club_logo_save($u, $body),
+        'GET club-logo' => r_club_logo($u),
+        'GET dues' => r_dues($u, $query),
+        'GET dues/athlete' => r_dues_athlete($u, $query),
+        'POST dues/generate' => r_dues_generate($u, $body),
+        'POST dues/pay' => r_dues_pay($u, $body),
+        'POST dues/pay-cancel' => r_dues_pay_cancel($u, $body),
+        'POST dues/charge' => r_dues_charge($u, $body),
+        'POST dues/custom' => r_dues_custom($u, $body),
+        'POST dues/remind' => r_dues_remind($u, $body),
+        'POST dues/passivate' => r_dues_passivate($u, $body),
+        'GET exemptions' => r_exemptions($u),
+        'POST exemptions' => r_exemption_save($u, $body),
+        'POST exemptions/delete' => r_exemption_delete($u, $body),
+        'GET cash' => r_cash($u, $query),
+        'POST cash' => r_cash_save($u, $body),
+        'POST cash/cancel' => r_cash_cancel($u, $body),
+        'GET notifications' => r_notifications($u),
+        'POST notifications/read' => r_notifications_read($u, $body),
+        'POST demo/fill' => r_demo_fill($u, (string)$token),
         default => fail('Bilinmeyen istek.', 404),
     };
 }
@@ -80,7 +110,8 @@ function r_login(array $b): array {
 function r_logout(?string $token): array { q('DELETE FROM auth_tokens WHERE token_hash=?', [hash('sha256', (string)$token)]); return ['ok' => true]; }
 
 function r_me(array $u): array {
-    $club = q('SELECT id,code,name,sport,logo_path,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $club = q('SELECT id,code,name,sport,logo_path,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days,sibling_discount,dues_auto FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $club['logo_v'] = photo_version($club['logo_path']); unset($club['logo_path']);
     return ['user' => $u, 'club' => $club, 'sport' => sport_template($club['sport']), 'groups' => r_groups($u)['rows']];
 }
 
@@ -98,8 +129,12 @@ function r_club_save(array $u, array $b): array {
     if ($amount < 0 || $amount > 100000000) fail('Aidat tutarı geçersiz.');
     if ($day < 1 || $day > 28) fail('Ödeme günü 1 ile 28 arasında olmalı.');
     if ($passive < 0 || $passive > 365) fail('Pasife düşürme günü 0 ile 365 arasında olmalı.');
-    q('UPDATE clubs SET name=?,color_primary=?,color_secondary=?,currency=?,dues_amount=?,dues_day=?,passive_after_days=? WHERE id=?',
-      [$name, $c1, $c2, $currency, $amount, $day, $passive, $u['club_id']]);
+    // Eski uygulama bu iki alanı göndermez; o durumda kayıtlı değer korunur.
+    $old = q('SELECT sibling_discount,dues_auto FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $sibling = (int)($b['sibling_discount'] ?? $old['sibling_discount']); $auto = array_key_exists('dues_auto', $b) ? (empty($b['dues_auto']) ? 0 : 1) : (int)$old['dues_auto'];
+    if ($sibling < 0 || $sibling > 100) fail('Kardeş indirimi yüzde 0 ile 100 arasında olmalı.');
+    q('UPDATE clubs SET name=?,color_primary=?,color_secondary=?,currency=?,dues_amount=?,dues_day=?,passive_after_days=?,sibling_discount=?,dues_auto=? WHERE id=?',
+      [$name, $c1, $c2, $currency, $amount, $day, $passive, $sibling, $auto, $u['club_id']]);
     audit($u, 'club.save', 'club', $u['club_id']);
     return r_me($u);
 }
@@ -226,18 +261,20 @@ function r_athletes(array $u, array $qy): array {
     $done = "FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=a.club_id AND x.athlete_id=a.id AND t.status IN ('completed','approved')";
     $sql = "SELECT a.id,a.full_name,a.birth_date,a.group_id,g.name group_name,a.guardian_name,a.guardian_phone,a.photo_path,a.is_active,a.jersey_no,a.position,
             (SELECT COUNT(*) $done) att_total, (SELECT COUNT(*) $done AND x.status IN ('present','late')) att_came
-            FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=?";
+            FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.deleted_at IS NULL";
     if ($u['role'] === 'parent') { $sql .= ' AND a.parent_user_id=?'; $args[] = $u['id']; }
     elseif ($u['role'] === 'athlete') $sql .= ' AND 1=0';
     else $sql .= group_filter_sql($u, 'a.group_id', $args);
     if (!empty($qy['group_id'])) { $sql .= ' AND a.group_id=?'; $args[] = (int)$qy['group_id']; }
     if (($qy['active'] ?? '') !== '') { $sql .= ' AND a.is_active=?'; $args[] = (int)$qy['active']; }
     $rows = q($sql . ' ORDER BY a.full_name', $args)->fetchAll();
+    $debts = $u['role'] === 'admin' ? q('SELECT c.athlete_id,SUM(c.amount_kurus-' . PAID_SQL . ') FROM dues_charges c WHERE c.club_id=? AND c.due_date<? GROUP BY c.athlete_id', [$u['club_id'], date('Y-m-d')])->fetchAll(PDO::FETCH_KEY_PAIR) : [];
     foreach ($rows as &$r) {
         $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']);
         $r['attendance_rate'] = (int)$r['att_total'] > 0 ? (int)round(100 * (int)$r['att_came'] / (int)$r['att_total']) : null;
         unset($r['att_total'], $r['att_came']);
         if ($u['role'] === 'coach') { $r['guardian_phone'] = ''; }
+        if ($u['role'] === 'admin') $r['overdue'] = lira($debts[$r['id']] ?? 0);
     }
     return ['rows' => $rows];
 }
@@ -262,7 +299,7 @@ function r_athlete_save(array $u, array $b): array {
             if ($p) $parentId = (int)$p['id'];
             else { $initial = temp_password(); $parentId = create_user($u['club_id'], 'parent', $gName ?: 'Veli', $gPhone, $initial); }
         }
-        if ($id) { club_row($u, 'athletes', $id);
+        if ($id) { if (club_row($u, 'athletes', $id)['deleted_at']) fail(Msg::NOT_FOUND, 404);
             q('UPDATE athletes SET full_name=?,birth_date=?,group_id=?,guardian_name=?,guardian_phone=?,parent_user_id=?,is_active=?,jersey_no=?,position=? WHERE club_id=? AND id=?',
               [$name, $birth, $group, $gName, $gPhone, $parentId, $active, $jersey, $position, $u['club_id'], $id]);
         } else {
@@ -343,6 +380,7 @@ function r_training_cancel(array $u, array $b): array {
     if ($t['status'] !== 'scheduled') fail('Yalnız planlanmış idman iptal edilebilir.');
     q("UPDATE trainings SET status='cancelled',revision=revision+1 WHERE club_id=? AND id=?", [$u['club_id'], $t['id']]);
     audit($u, 'training.cancel', 'training', (int)$t['id']);
+    notify($u, group_audience($u, (int)$t['group_id']), 'training', 'İdman iptal edildi', tr_date($t['training_date']) . ' · ' . $t['start_time'], (int)$t['id']);
     return ['ok' => true];
 }
 
@@ -398,6 +436,9 @@ function r_attendance_complete(array $u, array $b): array {
     if ($missing) fail("İşaretlenmemiş $missing sporcu var.");
     q("UPDATE trainings SET status='completed',completed_by=?,completed_at=?,revision=revision+1 WHERE club_id=? AND id=?", [$u['id'], now(), $u['club_id'], $t['id']]);
     audit($u, 'attendance.complete', 'training', (int)$t['id']);
+    foreach (q("SELECT a.id,a.full_name,a.parent_user_id,x.status FROM attendance x JOIN athletes a ON a.club_id=x.club_id AND a.id=x.athlete_id
+                WHERE x.club_id=? AND x.training_id=? AND x.status IN ('absent','late') AND a.parent_user_id IS NOT NULL", [$u['club_id'], $t['id']])->fetchAll() as $r)
+        notify($u, [$r['parent_user_id']], 'attendance', $r['full_name'] . ($r['status'] === 'absent' ? ' idmana gelmedi' : ' idmana geç kaldı'), tr_date($t['training_date']) . ' · ' . $t['start_time'], (int)$r['id']);
     return ['ok' => true];
 }
 function r_attendance_approve(array $u, array $b): array {
@@ -428,6 +469,7 @@ function r_correction_request(array $u, array $b): array {
       [$u['club_id'], $t['id'], $u['id'], json_encode($items, JSON_UNESCAPED_UNICODE), $reason, now()]);
     $id = (int)App::$pdo->lastInsertId();
     audit($u, 'correction.request', 'training', (int)$t['id']);
+    notify($u, club_admins($u), 'correction', 'Yoklama düzeltme isteği', $u['full_name'] . ' · ' . tr_date($t['training_date']), $id);
     return ['id' => $id];
 }
 function r_correction_decide(array $u, array $b): array {
@@ -442,6 +484,7 @@ function r_correction_decide(array $u, array $b): array {
         }
         q('UPDATE attendance_corrections SET status=?,decided_by=?,decided_at=? WHERE club_id=? AND id=?', [$approve ? 'approved' : 'rejected', $u['id'], now(), $u['club_id'], $c['id']]);
     });
+    notify($u, [$c['requested_by']], 'correction', $approve ? 'Düzeltme isteğiniz onaylandı' : 'Düzeltme isteğiniz reddedildi', '', (int)$c['id']);
     audit($u, 'correction.' . ($approve ? 'approve' : 'reject'), 'correction', (int)$c['id']);
     return ['ok' => true];
 }
@@ -484,8 +527,13 @@ function r_home(array $u): array {
     $out = ['today' => [], 'stats' => null, 'children' => [],
         'next_match' => match_rows($u, "m.status='scheduled' AND m.match_date>=?", [$today], 'm.match_date,m.start_time,m.id', 1)[0] ?? null,
         'last_match' => match_rows($u, "m.status='played'", [], 'm.match_date DESC,m.start_time DESC,m.id DESC', 1)[0] ?? null,
-        'news' => news_rows($u, '1=1', [], 3)];
-    if ($u['role'] === 'parent') { $out['children'] = r_athletes($u, [])['rows']; return $out; }
+        'news' => news_rows($u, '1=1', [], 3), 'unread' => unread_count($u), 'week' => r_calendar($u, ['date_from' => $today, 'date_to' => date('Y-m-d', strtotime('+6 days'))])['trainings']];
+    if ($u['role'] === 'admin') {
+        dues_auto($u); $d = r_dues($u, []);
+        $out['dues'] = $d['summary'] + ['missing' => $d['missing']];
+        $out['is_demo'] = q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() === 'ornek' && !q('SELECT 1 FROM dues_charges WHERE club_id=?', [$u['club_id']])->fetchColumn();
+    }
+    if ($u['role'] === 'parent') { $out['children'] = r_athletes($u, [])['rows']; foreach ($out['children'] as &$c) $c['debt'] = r_dues_athlete($u, ['athlete_id' => $c['id']])['debt']; return $out; }
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
     $out['today'] = r_trainings($u, ['date_from' => $today, 'date_to' => $today])['rows'];
     $args = [$u['club_id'], date('Y-m-01'), $today];

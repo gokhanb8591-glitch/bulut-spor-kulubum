@@ -3,8 +3,9 @@ import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
 import 'metinler.dart';
+import 'tema.dart';
 
-enum AlanTuru { metin, uzunMetin, sayi, sifre, tarih, saat, secim, cokluSecim, anahtar }
+enum AlanTuru { metin, uzunMetin, sayi, sifre, tarih, saat, secim, cokluSecim, anahtar, renk }
 
 class Alan {
   final String ad;
@@ -37,6 +38,9 @@ Future<ImageSource?> fotoKaynagiSec(BuildContext context) {
     ),
   );
 }
+
+/// Arama için Türkçe küçük harf (İ→i, I→ı).
+String kucukHarf(String s) => s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
 
 Future<bool> onayIste(BuildContext context, String soru, {String evet = M.evet}) async {
   final r = await showDialog<bool>(
@@ -74,17 +78,19 @@ Future<bool> formAc(
   required String baslik,
   required List<Alan> alanlar,
   Json? ilk,
+  String? aciklama,
   required Future<void> Function(Json degerler) kaydet,
 }) async {
   final r = await Navigator.push<bool>(
     context,
-    MaterialPageRoute(builder: (_) => FormSayfasi(baslik: baslik, alanlar: alanlar, ilk: ilk ?? <String, dynamic>{}, kaydet: kaydet)),
+    MaterialPageRoute(builder: (_) => FormSayfasi(baslik: baslik, alanlar: alanlar, ilk: ilk ?? <String, dynamic>{}, aciklama: aciklama, kaydet: kaydet)),
   );
   return r == true;
 }
 
 class FormSayfasi extends StatefulWidget {
-  const FormSayfasi({super.key, required this.baslik, required this.alanlar, required this.ilk, required this.kaydet});
+  const FormSayfasi({super.key, required this.baslik, required this.alanlar, required this.ilk, required this.kaydet, this.aciklama});
+  final String? aciklama;
   final String baslik;
   final List<Alan> alanlar;
   final Json ilk;
@@ -93,7 +99,29 @@ class FormSayfasi extends StatefulWidget {
   State<FormSayfasi> createState() => _FormSayfasiState();
 }
 
+/// Dokununca seçici açan, metin alanı görünümünde kutu.
+class _SecimKutusu extends StatelessWidget {
+  const _SecimKutusu({required this.etiket, required this.deger, required this.simge, required this.onTap});
+  final String etiket;
+  final String deger;
+  final IconData simge;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: InputDecorator(
+        isEmpty: deger.isEmpty,
+        decoration: InputDecoration(labelText: etiket, suffixIcon: Icon(simge, color: Renk.ana)),
+        child: deger.isEmpty ? null : Text(deger, style: const TextStyle(fontSize: 16)),
+      ),
+    );
+  }
+}
+
 class _FormSayfasiState extends State<FormSayfasi> {
+  static const _renkler = ['#167BB2', '#121F3C', '#C62828', '#7B1E2B', '#1B7A43', '#0F3D2E', '#E06C00', '#6A3AA8', '#2A2150', '#00798C', '#222222', '#B0197E'];
   late final Json _d = Map<String, dynamic>.from(widget.ilk);
   bool _mesgul = false;
   String? _hata;
@@ -144,11 +172,10 @@ class _FormSayfasiState extends State<FormSayfasi> {
         );
       case AlanTuru.tarih:
         final v = _d[a.ad];
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(a.etiket),
-          subtitle: Text(v == null || '$v'.isEmpty ? M.sec : tarihGoster(v)),
-          trailing: const Icon(Icons.calendar_today),
+        return _SecimKutusu(
+          etiket: a.etiket,
+          deger: v == null || '$v'.isEmpty ? '' : tarihGoster(v),
+          simge: Icons.calendar_today,
           onTap: () async {
             final simdi = DateTime.now();
             final secilen = await showDatePicker(
@@ -162,11 +189,10 @@ class _FormSayfasiState extends State<FormSayfasi> {
         );
       case AlanTuru.saat:
         final v = '${_d[a.ad] ?? ''}';
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(a.etiket),
-          subtitle: Text(v.isEmpty ? M.sec : v),
-          trailing: const Icon(Icons.schedule),
+        return _SecimKutusu(
+          etiket: a.etiket,
+          deger: v,
+          simge: Icons.schedule,
           onTap: () async {
             final p = v.split(':');
             final ilk = p.length == 2 ? TimeOfDay(hour: int.tryParse(p[0]) ?? 17, minute: int.tryParse(p[1]) ?? 0) : const TimeOfDay(hour: 17, minute: 0);
@@ -211,6 +237,29 @@ class _FormSayfasiState extends State<FormSayfasi> {
               }),
             ),
         ]);
+      case AlanTuru.renk:
+        final secili = '${_d[a.ad] ?? ''}'.toUpperCase();
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(a.etiket, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert))),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final r in {if (RegExp(r'^#[0-9A-F]{6}$').hasMatch(secili)) secili, ..._renkler})
+              Semantics(
+                button: true,
+                selected: r == secili,
+                label: r,
+                child: InkWell(
+                  onTap: () => setState(() => _d[a.ad] = r),
+                  borderRadius: BorderRadius.circular(24),
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(color: Color(0xFF000000 | int.parse(r.substring(1), radix: 16)), shape: BoxShape.circle, border: Border.all(color: r == secili ? Renk.turuncu : const Color(0x22000000), width: r == secili ? 4 : 1)),
+                    child: r == secili ? const Icon(Icons.check, color: Colors.white) : null,
+                  ),
+                ),
+              ),
+          ]),
+        ]);
       case AlanTuru.anahtar:
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -226,7 +275,8 @@ class _FormSayfasiState extends State<FormSayfasi> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.baslik)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        for (final a in widget.alanlar) Padding(padding: const EdgeInsets.only(bottom: 8), child: _alan(a)),
+        if (widget.aciklama != null) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(widget.aciklama!, style: const TextStyle(color: Renk.gri, height: 1.4))),
+        for (final a in widget.alanlar) Padding(padding: const EdgeInsets.only(bottom: 14), child: _alan(a)),
         if (_hata != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
         const SizedBox(height: 8),
         FilledButton(onPressed: _mesgul ? null : _kaydet, child: Text(_mesgul ? '…' : M.kaydet)),
@@ -237,12 +287,11 @@ class _FormSayfasiState extends State<FormSayfasi> {
 
 /// Sunucudan liste çeken, yenilenebilen basit sayfa.
 class ListeSayfasi extends StatefulWidget {
-  const ListeSayfasi({super.key, required this.baslik, required this.yukle, required this.satir, this.ekle, this.eylemler = const []});
+  const ListeSayfasi({super.key, required this.baslik, required this.yukle, required this.satir, this.ekle});
   final String baslik;
   final Future<List<Json>> Function() yukle;
   final Widget Function(BuildContext context, Json satir, Future<void> Function() yenile) satir;
   final Future<bool> Function(BuildContext context)? ekle;
-  final List<Widget> eylemler;
   @override
   State<ListeSayfasi> createState() => ListeSayfasiState();
 }
@@ -276,28 +325,33 @@ class ListeSayfasiState extends State<ListeSayfasi> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.baslik), actions: [
-        ...widget.eylemler,
-        IconButton(onPressed: _mesgul ? null : yenile, icon: const Icon(Icons.refresh), tooltip: M.yenile),
+      body: Column(children: [
+        UstBolum(
+          child: SayfaBasligi(
+            widget.baslik,
+            dugme: widget.ekle == null
+                ? null
+                : EkleDugmesi(M.ekle, onPressed: () async {
+                    try {
+                      if (await widget.ekle!(context)) await yenile();
+                    } catch (e) {
+                      if (context.mounted) bilgiGoster(context, e.toString());
+                    }
+                  }),
+          ),
+        ),
+        SizedBox(height: 3, child: _mesgul ? const LinearProgressIndicator(minHeight: 3) : null),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: yenile,
+            child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 16, 16, 28), children: [
+              if (_hata != null) Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              if (!_mesgul && _hata == null && _satirlar.isEmpty) const BosDurum(simge: Icons.inbox_outlined, metin: M.kayitYok),
+              for (final s in _satirlar) Padding(padding: const EdgeInsets.only(bottom: 10), child: Kart(padding: const EdgeInsets.symmetric(vertical: 4), child: widget.satir(context, s, yenile))),
+            ]),
+          ),
+        ),
       ]),
-      floatingActionButton: widget.ekle == null
-          ? null
-          : FloatingActionButton(
-              onPressed: () async {
-                if (await widget.ekle!(context)) await yenile();
-              },
-              tooltip: M.ekle,
-              child: const Icon(Icons.add),
-            ),
-      body: RefreshIndicator(
-        onRefresh: yenile,
-        child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
-          if (_mesgul) const LinearProgressIndicator(),
-          if (_hata != null) Padding(padding: const EdgeInsets.all(16), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-          if (!_mesgul && _hata == null && _satirlar.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text(M.kayitYok)),
-          for (final s in _satirlar) widget.satir(context, s, yenile),
-        ]),
-      ),
     );
   }
 }

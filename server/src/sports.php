@@ -6,13 +6,13 @@ declare(strict_types=1);
  */
 const SPORTS = [
     'football' => ['label' => 'Futbol', 'team' => true, 'jersey' => true, 'roster_label' => 'Kadro', 'event_label' => 'Maç', 'events_label' => 'Maçlar',
-        'score_label' => 'Gol', 'score_detail_label' => '',
+        'score_label' => 'Gol', 'player_score_label' => 'gol', 'score_detail_label' => '',
         'position_label' => 'Mevki', 'positions' => ['Kaleci', 'Defans', 'Orta saha', 'Forvet']],
     'basketball' => ['label' => 'Basketbol', 'team' => true, 'jersey' => true, 'roster_label' => 'Kadro', 'event_label' => 'Maç', 'events_label' => 'Maçlar',
-        'score_label' => 'Sayı', 'score_detail_label' => 'Çeyrek sonuçları (ör. 18-12, 20-15)',
+        'score_label' => 'Sayı', 'player_score_label' => 'sayı', 'score_detail_label' => 'Çeyrek sonuçları (ör. 18-12, 20-15)',
         'position_label' => 'Mevki', 'positions' => ['Oyun kurucu', 'Şutör gard', 'Kısa forvet', 'Uzun forvet', 'Pivot']],
     'volleyball' => ['label' => 'Voleybol', 'team' => true, 'jersey' => true, 'roster_label' => 'Kadro', 'event_label' => 'Maç', 'events_label' => 'Maçlar',
-        'score_label' => 'Set', 'score_detail_label' => 'Set sonuçları (ör. 25-20, 22-25)',
+        'score_label' => 'Set', 'player_score_label' => 'sayı', 'score_detail_label' => 'Set sonuçları (ör. 25-20, 22-25)',
         'position_label' => 'Mevki', 'positions' => ['Pasör', 'Pasör çaprazı', 'Smaçör', 'Orta oyuncu', 'Libero']],
     'swimming' => ['label' => 'Yüzme', 'team' => false, 'jersey' => false, 'roster_label' => 'Sporcular', 'event_label' => 'Yarış', 'events_label' => 'Yarışlar',
         'position_label' => 'Stil', 'positions' => ['Serbest', 'Sırtüstü', 'Kurbağalama', 'Kelebek', 'Karışık']],

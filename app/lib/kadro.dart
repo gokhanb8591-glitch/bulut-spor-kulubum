@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'aidat.dart';
 import 'api.dart';
 import 'form.dart';
 import 'metinler.dart';
+import 'paylas.dart';
 import 'tema.dart';
 import 'yonetim.dart';
 
@@ -18,140 +20,154 @@ class KadroSayfasi extends StatefulWidget {
   State<KadroSayfasi> createState() => _KadroSayfasiState();
 }
 
-class _KadroSayfasiState extends State<KadroSayfasi> {
-  List<Json> _gruplar = [];
-  List<Json> _sporcular = [];
-  String? _grup;
-  bool _mesgul = true;
-  String? _hata;
+class _KadroSayfasiState extends State<KadroSayfasi> with Yukleyici {
+  String _grup = '';
+  String _ara = '';
 
   @override
-  void initState() {
-    super.initState();
-    _yukle();
-  }
-
-  Future<void> _yukle() async {
-    setState(() {
-      _mesgul = true;
-      _hata = null;
-    });
-    try {
-      final g = jsonSatirlar((await widget.api.istek('groups'))['rows']);
-      final s = jsonSatirlar((await widget.api.istek('athletes'))['rows']);
-      if (!mounted) return;
-      setState(() {
-        _gruplar = g;
-        _sporcular = s;
-        if (_grup == null || !g.any((x) => '${x['id']}' == _grup)) _grup = g.isEmpty ? null : '${g.first['id']}';
-      });
-    } catch (e) {
-      if (mounted) setState(() => _hata = e.toString());
-    } finally {
-      if (mounted) setState(() => _mesgul = false);
-    }
+  Future<Json> getir() async {
+    final r = await Future.wait([widget.api.istek('groups'), widget.api.istek('athletes')]);
+    return {'groups': r[0]['rows'], 'athletes': r[1]['rows']};
   }
 
   Future<void> _ekle() async {
-    if (await sporcuFormu(context, widget.api, {'is_active': true, if (_grup != null) 'group_id': _grup})) await _yukle();
-  }
-
-  Widget _kart(Json s) {
-    final pasif = !jsonEvet(s['is_active']);
-    final oran = s['attendance_rate'];
-    final alt = [if ('${s['position'] ?? ''}'.isNotEmpty) '${s['position']}', if (oran != null) '%$oran'].join(' · ');
-    return Opacity(
-      opacity: pasif ? 0.55 : 1,
-      child: Kart(
-        padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
-        onTap: () async {
-          await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SporcuDetaySayfasi(api: widget.api, sporcu: s, yonetici: widget.yonetici, fotoYukleyebilir: true)));
-          if (mounted) await _yukle();
-        },
-        child: Stack(children: [
-          if (s['jersey_no'] != null) Positioned(left: 2, top: 0, child: Text('${s['jersey_no']}', style: const TextStyle(color: Renk.mavi, fontWeight: FontWeight.w800, fontSize: 20))),
-          Positioned(right: 2, top: 4, child: Container(width: 10, height: 10, decoration: BoxDecoration(color: katilimRengi(oran), shape: BoxShape.circle))),
-          SizedBox(
-            width: double.infinity,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: const BoxDecoration(color: Color(0xFFD5E4F3), shape: BoxShape.circle),
-                child: Avatar(api: widget.api, id: s['id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 84),
-              ),
-              const SizedBox(height: 8),
-              Text('${s['full_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Renk.lacivert)),
-              const SizedBox(height: 2),
-              Text(pasif ? M.pasif : (alt.isEmpty ? tarihGoster(s['birth_date']) : alt), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.gri, fontSize: 12)),
-            ]),
-          ),
-        ]),
-      ),
-    );
+    try {
+      if (await sporcuFormu(context, widget.api, {'is_active': true, if (_grup.isNotEmpty) 'group_id': _grup}) && mounted) await yukle();
+    } catch (e) {
+      if (mounted) bilgiGoster(context, e.toString());
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final api = widget.api;
-    final liste = _sporcular.where((s) => _grup == null || '${s['group_id']}' == _grup).toList();
-    return Column(children: [
-      UstBolum(
-        brans: '${api.brans['key'] ?? ''}',
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(api.bransMetni('roster_label', M.kadro), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800))),
-            if (widget.yonetici)
-              FilledButton.icon(
-                onPressed: _ekle,
-                style: FilledButton.styleFrom(backgroundColor: Renk.turuncu, foregroundColor: Renk.lacivert, minimumSize: const Size(48, 46)),
-                icon: const Icon(Icons.add),
-                label: const Text(M.sporcuEkle),
-              ),
+    final gruplar = jsonSatirlar(veri['groups']);
+    final aranan = kucukHarf(_ara.trim());
+    final liste = jsonSatirlar(veri['athletes']).where((s) => (_grup.isEmpty || '${s['group_id']}' == _grup) && kucukHarf('${s['full_name']} ${s['jersey_no'] ?? ''}').contains(aranan)).toList()
+      ..sort((a, b) => (jsonEvet(a['is_active']) ? 0 : 1).compareTo(jsonEvet(b['is_active']) ? 0 : 1));
+    return Material(
+      color: Renk.zemin,
+      child: Column(children: [
+        UstBolum(
+          brans: '${api.brans['key'] ?? ''}',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SayfaBasligi(api.bransMetni('roster_label', M.kadro), dugme: widget.yonetici ? EkleDugmesi(M.sporcuEkle, onPressed: _ekle) : null),
+            const SizedBox(height: 12),
+            TextField(
+              onChanged: (v) => setState(() => _ara = v),
+              decoration: const InputDecoration(hintText: M.ara, prefixIcon: Icon(Icons.search), isDense: true),
+            ),
+            if (gruplar.length > 1) ...[
+              const SizedBox(height: 10),
+              Secenekler(secenekler: {'': M.hepsi, for (final g in gruplar) '${g['id']}': '${g['name']}'}, secili: _grup, sec: (g) => setState(() => _grup = g)),
+            ],
           ]),
-          const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (final g in _gruplar)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Material(
-                    color: '${g['id']}' == _grup ? Colors.white : Renk.panel,
-                    borderRadius: BorderRadius.circular(999),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => setState(() => _grup = '${g['id']}'),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: Text('${g['name']}', style: TextStyle(fontWeight: FontWeight.w700, color: '${g['id']}' == _grup ? Renk.lacivert : Renk.acikMavi)),
-                      ),
-                    ),
+        ),
+        SizedBox(height: 3, child: mesgul ? LinearProgressIndicator(minHeight: 3, color: Renk.ana) : null),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: yukle,
+            child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
+              if (hata != null) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text(hata!, style: TextStyle(color: Theme.of(context).colorScheme.error)))),
+              if (!mesgul && hata == null && liste.isEmpty) const SliverToBoxAdapter(child: BosDurum(simge: Icons.groups_outlined, metin: M.kayitYok)),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 240, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 226),
+                  delegate: SliverChildBuilderDelegate(
+                    (c, i) => SporcuKarti(api: api, sporcu: liste[i], onTap: () => git(SporcuDetaySayfasi(api: api, sporcu: liste[i], yonetici: widget.yonetici, fotoYukleyebilir: true))),
+                    childCount: liste.length,
                   ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Sporcunun kart boyunda fotoğrafı; yoksa kulüp renginde formalı figür.
+class SporcuGorseli extends StatelessWidget {
+  const SporcuGorseli({super.key, required this.api, required this.sporcu});
+  final Api api;
+  final Json sporcu;
+  @override
+  Widget build(BuildContext context) {
+    final figur = CustomPaint(size: Size.infinite, painter: FormaFiguru(forma: '', ana: Renk.ana, ust: Renk.ust));
+    if ('${sporcu['photo_v'] ?? ''}'.isEmpty) return figur;
+    return Image.network(
+      api.fotoAdresi(sporcu['id'], sporcu['photo_v']),
+      headers: api.yetkiBasliklari,
+      width: double.infinity,
+      height: double.infinity,
+      fit: BoxFit.cover,
+      alignment: const Alignment(0, -0.4),
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) => figur,
+    );
+  }
+}
+
+/// Kadrodaki büyük sporcu kartı.
+class SporcuKarti extends StatelessWidget {
+  const SporcuKarti({super.key, required this.api, required this.sporcu, required this.onTap});
+  final Api api;
+  final Json sporcu;
+  final VoidCallback onTap;
+
+  Widget _rozet(Widget child, Color renk) => Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4), decoration: BoxDecoration(color: renk, borderRadius: BorderRadius.circular(999)), child: child);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = sporcu;
+    final pasif = !jsonEvet(s['is_active']);
+    final oran = s['attendance_rate'];
+    final mevki = '${s['position'] ?? ''}';
+    final borclu = ((s['overdue'] as num?) ?? 0) > 0;
+    return Opacity(
+      opacity: pasif ? 0.55 : 1,
+      child: Material(
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        color: Colors.white,
+        child: Stack(fit: StackFit.expand, children: [
+          SporcuGorseli(api: api, sporcu: s),
+          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.45, 0.72, 1], colors: [Color(0x00000000), Color(0x99060D1F), Color(0xF2060D1F)]))),
+          Positioned(
+            left: 10,
+            top: 10,
+            right: 10,
+            child: Row(children: [
+              if (s['jersey_no'] != null) _rozet(Text('${s['jersey_no']}', style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w900, fontSize: 16)), Renk.turuncu),
+              const Spacer(),
+              if (oran != null)
+                _rozet(
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: katilimRengi(oran), shape: BoxShape.circle)),
+                    const SizedBox(width: 5),
+                    Text('%$oran', style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w800, fontSize: 12)),
+                  ]),
+                  Colors.white,
                 ),
             ]),
           ),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (borclu) Padding(padding: const EdgeInsets.only(bottom: 5), child: _rozet(const Text(M.borclu, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)), Renk.kirmizi)),
+              Text('${s['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16, height: 1.15)),
+              const SizedBox(height: 2),
+              Text(pasif ? M.pasif : [if (mevki.isNotEmpty) mevki, '${s['group_name']}'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 12, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+          Material(type: MaterialType.transparency, child: InkWell(onTap: onTap)),
         ]),
       ),
-      if (_mesgul) const LinearProgressIndicator(minHeight: 3),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: _yukle,
-          child: CustomScrollView(slivers: [
-            if (_hata != null) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error)))),
-            if (!_mesgul && _hata == null && liste.isEmpty) const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(24), child: Text(M.kayitYok, style: TextStyle(color: Renk.gri)))),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 168),
-                delegate: SliverChildBuilderDelegate((c, i) => _kart(liste[i]), childCount: liste.length),
-              ),
-            ),
-          ]),
-        ),
-      ),
-    ]);
+    );
   }
 }
 
@@ -167,7 +183,42 @@ class SporcuDetaySayfasi extends StatefulWidget {
 
 class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
   late Json _s = Map<String, dynamic>.from(widget.sporcu);
+  Json _karne = {};
   bool _mesgul = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _karneYukle();
+  }
+
+  Future<void> _karneYukle() async {
+    try {
+      final k = await widget.api.istek('athlete-card', sorgu: {'id': '${_s['id']}'});
+      if (mounted) setState(() => _karne = k);
+    } catch (e) {
+      if (mounted) bilgiGoster(context, e.toString());
+    }
+  }
+
+  Future<void> _verileriSil() async {
+    final tamam = await formAc(
+      context,
+      baslik: M.veriSil,
+      aciklama: M.veriSilAciklama,
+      alanlar: const [Alan('confirm_name', M.adiYazin, zorunlu: true)],
+      ilk: {'id': _s['id']},
+      kaydet: (d) => widget.api.istek('athletes/erase', method: 'POST', govde: d),
+    );
+    if (!tamam || !mounted) return;
+    bilgiGoster(context, M.silindi);
+    Navigator.pop(context);
+  }
+
+  Future<void> _ac(Widget sayfa) async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => sayfa));
+    if (mounted) await _karneYukle();
+  }
 
   Future<void> _tazele() async {
     try {
@@ -204,12 +255,20 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
     if (deger.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(children: [
-        Expanded(child: Text(etiket, style: const TextStyle(color: Renk.gri))),
-        Text(deger, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(etiket, style: const TextStyle(color: Renk.gri)),
+        const SizedBox(width: 16),
+        Expanded(child: Text(deger, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert))),
       ]),
     );
   }
+
+  Widget _sayi(dynamic n, String ad) => Expanded(
+        child: Column(children: [
+          Text('${n ?? '-'}', style: const TextStyle(color: Renk.lacivert, fontSize: 24, fontWeight: FontWeight.w900)),
+          Text(ad, textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri, fontSize: 12)),
+        ]),
+      );
 
   int? _yas() {
     final d = DateTime.tryParse('${_s['birth_date']}');
@@ -223,64 +282,126 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
     final api = widget.api;
     final oran = _s['attendance_rate'];
     final yas = _yas();
+    final katilim = jsonHarita(_karne['attendance']);
+    final maclar = jsonSatirlar(_karne['matches']);
+    final borc = _karne['debt'] as num?;
+    final veliTel = '${_s['guardian_phone'] ?? ''}';
     return Scaffold(
-      body: Column(children: [
-        UstBolum(
-          brans: '${api.brans['key'] ?? ''}',
-          child: Column(children: [
-            Row(children: [
-              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.vazgec),
-              const Spacer(),
-              if (widget.yonetici)
-                TextButton.icon(
-                  onPressed: () async {
-                    if (await sporcuFormu(context, api, _s)) await _tazele();
-                  },
-                  icon: const Icon(Icons.edit, color: Colors.white),
-                  label: const Text(M.duzenle, style: TextStyle(color: Colors.white)),
-                ),
-            ]),
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              child: Avatar(api: api, id: _s['id'], ad: '${_s['full_name']}', surum: _s['photo_v'], boyut: 132),
+      body: ListView(padding: EdgeInsets.zero, children: [
+        SizedBox(
+          height: 380,
+          child: Stack(fit: StackFit.expand, children: [
+            ClipRRect(borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)), child: SporcuGorseli(api: api, sporcu: _s)),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, 0.22, 0.55, 1], colors: [Color(0x99060D1F), Color(0x00060D1F), Color(0x22060D1F), Color(0xF2060D1F)]),
+              ),
             ),
-            const SizedBox(height: 12),
-            Text('${_s['full_name']}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(
-              [if (_s['jersey_no'] != null) '#${_s['jersey_no']}', '${_s['group_name']}', if ('${_s['position'] ?? ''}'.isNotEmpty) '${_s['position']}'].join(' · '),
-              style: const TextStyle(color: Renk.acikMavi, fontSize: 14),
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.geri),
+                    const Spacer(),
+                    if (widget.fotoYukleyebilir) IconButton(onPressed: _mesgul ? null : _foto, icon: const Icon(Icons.photo_camera, color: Colors.white), tooltip: M.fotoDegistir),
+                    if (widget.yonetici)
+                      IconButton(
+                        onPressed: () async {
+                          if (await sporcuFormu(context, api, _s)) await _tazele();
+                        },
+                        icon: const Icon(Icons.edit, color: Colors.white),
+                        tooltip: M.duzenle,
+                      ),
+                  ]),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (_s['jersey_no'] != null) Text('#${_s['jersey_no']}', style: const TextStyle(color: Renk.turuncu, fontSize: 24, fontWeight: FontWeight.w900)),
+                      Text('${_s['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, height: 1.1)),
+                      const SizedBox(height: 4),
+                      Text(['${_s['group_name']}', if ('${_s['position'] ?? ''}'.isNotEmpty) '${_s['position']}', if (yas != null) '$yas ${M.yas}'].join(' · '), style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 15, fontWeight: FontWeight.w600)),
+                    ]),
+                  ),
+                ]),
+              ),
             ),
           ]),
         ),
-        if (_mesgul) const LinearProgressIndicator(minHeight: 3),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+        if (_mesgul) LinearProgressIndicator(minHeight: 3, color: Renk.ana),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Kart(
               child: Row(children: [
-                Container(width: 14, height: 14, decoration: BoxDecoration(color: katilimRengi(oran), shape: BoxShape.circle)),
-                const SizedBox(width: 10),
-                Expanded(child: Text(oran == null ? '-' : '%$oran ${M.katilim}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Renk.lacivert))),
-                TextButton(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SporcuGecmisSayfasi(api: api, sporcu: _s))),
-                  child: const Text(M.yoklamaGecmisi),
-                ),
+                _sayi(oran == null ? '-' : '%$oran', M.katilim),
+                _sayi(_karne['match_count'], M.oynadigiMac),
+                if (jsonEvet(api.brans['team'])) _sayi(_karne['points'], api.bransMetni('player_score_label', M.puan)),
               ]),
             ),
+            if (borc != null) ...[
+              const SizedBox(height: 10),
+              Kart(
+                onTap: () => _ac(SporcuAidatSayfasi(api: api, sporcuId: '${_s['id']}', yonetici: widget.yonetici)),
+                child: Row(children: [
+                  Icon(borc > 0 ? Icons.error : Icons.check_circle, color: borc > 0 ? Renk.kirmizi : Renk.yesil, size: 30),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(borc > 0 ? '${M.borc}: ${api.para(borc)}' : M.borcYok, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Renk.lacivert))),
+                  const Text(M.aidat, style: TextStyle(color: Renk.gri)),
+                  const Icon(Icons.chevron_right, color: Renk.gri),
+                ]),
+              ),
+            ],
+            if (veliTel.isNotEmpty && widget.fotoYukleyebilir) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: FilledButton.icon(onPressed: () => telefonAc(context, veliTel), icon: const Icon(Icons.call), label: const FittedBox(child: Text(M.veliyiAra)))),
+                const SizedBox(width: 10),
+                Expanded(child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF128C4B)), onPressed: () => whatsappAc(context, veliTel), icon: const Icon(Icons.chat), label: const FittedBox(child: Text(M.whatsapp)))),
+              ]),
+            ],
+            Baslik(M.katilimOrani, tumu: () => _ac(SporcuGecmisSayfasi(api: api, sporcu: _s))),
+            Kart(child: Row(children: [for (final d in M.yoklamaDurumlari.entries) _sayi(katilim[d.key], d.value)])),
+            if (maclar.isNotEmpty) ...[
+              Baslik(api.bransMetni('events_label', M.maclar)),
+              for (final m in maclar)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Kart(
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${m['opponent'] ?? ''}'.isEmpty ? '${m['title']}' : '${m['opponent']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.lacivert)),
+                          Text([tarihGoster(m['match_date']), if ((int.tryParse('${m['points']}') ?? 0) > 0) '${m['points']} ${api.bransMetni('player_score_label', M.puan)}'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
+                        ]),
+                      ),
+                      const SizedBox(width: 10),
+                      if (m['our_score'] != null)
+                        Text('${m['our_score']}-${m['their_score']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Renk.lacivert))
+                      else
+                        Flexible(child: Text('${m['result_note'] ?? ''}', textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert))),
+                    ]),
+                  ),
+                ),
+            ],
             const Baslik(M.bilgiler),
             Kart(
               child: Column(children: [
-                _bilgi(M.dogumTarihi, '${tarihGoster(_s['birth_date'])}${yas == null ? '' : ' ($yas ${M.yas})'}'),
+                _bilgi(M.dogumTarihi, tarihGoster(_s['birth_date'])),
                 _bilgi(M.grup, '${_s['group_name']}'),
                 _bilgi(api.bransMetni('position_label', 'Mevki'), '${_s['position'] ?? ''}'),
                 _bilgi(M.veliAdi, '${_s['guardian_name'] ?? ''}'),
-                _bilgi(M.veliTelefonu, '${_s['guardian_phone'] ?? ''}'),
+                _bilgi(M.veliTelefonu, veliTel),
                 _bilgi(M.durum, jsonEvet(_s['is_active']) ? M.aktif : M.pasif),
               ]),
             ),
-            const SizedBox(height: 16),
-            if (widget.fotoYukleyebilir) FilledButton.icon(onPressed: _mesgul ? null : _foto, icon: const Icon(Icons.photo_camera), label: const Text(M.fotoDegistir)),
+            if (widget.yonetici) ...[
+              const SizedBox(height: 16),
+              TextButton.icon(style: TextButton.styleFrom(foregroundColor: Renk.kirmizi, minimumSize: const Size(64, 48)), onPressed: _verileriSil, icon: const Icon(Icons.delete_forever), label: const Text(M.veriSil)),
+            ],
           ]),
         ),
       ]),

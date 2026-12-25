@@ -12,6 +12,14 @@ Json jsonHarita(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String,
 List<Json> jsonSatirlar(dynamic v) => v is List ? v.whereType<Map>().map(jsonHarita).toList() : <Json>[];
 bool jsonEvet(dynamic v) => v == true || v == 1 || v == '1';
 
+/// 1234.5 → "1.234,50"; kuruş yoksa "1.234".
+String paraYaz(dynamic v) {
+  final kurus = ((num.tryParse('$v') ?? 0) * 100).round();
+  final tam = (kurus.abs() ~/ 100).toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.');
+  final kalan = kurus.abs() % 100;
+  return '${kurus < 0 ? '-' : ''}$tam${kalan == 0 ? '' : ',${kalan.toString().padLeft(2, '0')}'}';
+}
+
 class ApiHatasi implements Exception {
   final String mesaj;
   final int durum;
@@ -35,10 +43,16 @@ class Api {
   String bransMetni(String anahtar, String yedek) => brans[anahtar] == null ? yedek : '${brans[anahtar]}';
   List<String> get mevkiler => [for (final m in (brans['positions'] is List ? brans['positions'] as List : const [])) '$m'];
 
+  /// Kulüp bilgisi; `me` yanıtından doldurulur.
+  Json kulup = {};
+  String get simge => '${kulup['currency'] ?? 'TRY'}' == 'TRY' ? '₺' : '${kulup['currency']}';
+  String para(dynamic v) => '${paraYaz(v)} $simge';
+
   /// Fotoğraflar yalnız oturum anahtarıyla indirilebilir.
   Map<String, String> get yetkiBasliklari => {if (_anahtar != null) 'Authorization': 'Bearer $_anahtar'};
   String fotoAdresi(dynamic sporcuId, dynamic surum) => _gorselAdresi('athlete-photo', sporcuId, surum);
   String haberFotoAdresi(dynamic haberId, dynamic surum) => _gorselAdresi('news-photo', haberId, surum);
+  String logoAdresi() => _gorselAdresi('club-logo', kulup['id'], kulup['logo_v']);
   String _gorselAdresi(String yol, dynamic id, dynamic surum) {
     final taban = Uri.tryParse(sunucu);
     if (taban == null) return '';

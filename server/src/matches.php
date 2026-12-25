@@ -52,7 +52,7 @@ function r_match(array $u, array $qy): array {
     $out = ['match' => $rows[0], 'roster' => []];
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
     // Kadro seçimi için grubun sporcuları; sonradan grubu değişen ya da pasifleşen kadrodaki sporcu da görünür.
-    $roster = q('SELECT a.id,a.full_name,a.jersey_no,a.position,a.photo_path,CASE WHEN s.athlete_id IS NULL THEN 0 ELSE 1 END in_squad
+    $roster = q('SELECT a.id,a.full_name,a.jersey_no,a.position,a.photo_path,s.points,CASE WHEN s.athlete_id IS NULL THEN 0 ELSE 1 END in_squad
                  FROM athletes a LEFT JOIN match_squad s ON s.club_id=a.club_id AND s.athlete_id=a.id AND s.match_id=?
                  WHERE a.club_id=? AND ((a.group_id=? AND a.is_active=1) OR s.athlete_id IS NOT NULL) ORDER BY a.full_name',
                 [$rows[0]['id'], $u['club_id'], $rows[0]['group_id']])->fetchAll();
@@ -85,6 +85,7 @@ function r_match_save(array $u, array $b): array {
         $id = (int)App::$pdo->lastInsertId();
     }
     audit($u, 'match.save', 'match', $id);
+    if (!(int)($b['id'] ?? 0)) notify($u, group_audience($u, $group), 'match', 'Yeni ' . mb_strtolower(club_sport($u)['event_label']) . ': ' . ($opponent ?: $title), $g['name'] . ' · ' . tr_date($date) . ' · ' . $start, $id);
     return ['id' => $id];
 }
 function score_field(array $b, string $key): ?int {
@@ -107,6 +108,8 @@ function r_match_result(array $u, array $b): array {
     $played = $our !== null || $note !== '';
     q('UPDATE club_matches SET status=?,our_score=?,their_score=?,score_detail=?,result_note=? WHERE club_id=? AND id=?',
       [$played ? 'played' : 'scheduled', $our, $their, $detail, $note, $u['club_id'], $m['id']]);
+    if ($played && $m['status'] !== 'played') notify($u, group_audience($u, (int)$m['group_id']), 'match', 'Sonuç: ' . ($m['opponent'] ?: $m['title']), $our === null ? $note : ((int)$m['is_home'] ? "$our-$their" : "$their-$our"), (int)$m['id']);
+    if (!$played) q('UPDATE match_squad SET points=NULL WHERE club_id=? AND match_id=?', [$u['club_id'], $m['id']]);
     audit($u, 'match.result', 'match', (int)$m['id'], ['our' => $our, 'their' => $their]);
     return ['ok' => true];
 }
@@ -120,10 +123,11 @@ function r_match_squad(array $u, array $b): array {
         $a = club_row($u, 'athletes', $aid);
         if (!in_array($aid, $old, true) && ((int)$a['group_id'] !== (int)$m['group_id'] || !(int)$a['is_active'])) fail('Kadroya yalnız bu grubun aktif sporcuları seçilebilir.');
     }
-    tx(function () use ($u, $m, $ids) {
-        q('DELETE FROM match_squad WHERE club_id=? AND match_id=?', [$u['club_id'], $m['id']]);
-        foreach ($ids as $aid) q('INSERT INTO match_squad(club_id,match_id,athlete_id) VALUES(?,?,?)', [$u['club_id'], $m['id'], $aid]);
+    tx(function () use ($u, $m, $ids, $old) {
+        foreach (array_diff($old, $ids) as $aid) q('DELETE FROM match_squad WHERE club_id=? AND match_id=? AND athlete_id=?', [$u['club_id'], $m['id'], $aid]);
+        foreach (array_diff($ids, $old) as $aid) q('INSERT INTO match_squad(club_id,match_id,athlete_id) VALUES(?,?,?)', [$u['club_id'], $m['id'], $aid]);
     });
+    foreach (array_diff($ids, $old) as $aid) if ($m['status'] === 'scheduled') { $a = club_row($u, 'athletes', $aid); if ($a['parent_user_id']) notify($u, [$a['parent_user_id']], 'match', $a['full_name'] . ' kadroda', ($m['opponent'] ?: $m['title']) . ' · ' . tr_date($m['match_date']) . ' · ' . $m['start_time'], (int)$m['id']); }
     audit($u, 'match.squad', 'match', (int)$m['id'], ['count' => count($ids)]);
     return ['squad_count' => count($ids)];
 }
@@ -133,6 +137,7 @@ function r_match_cancel(array $u, array $b): array {
     if ($m['status'] === 'played') fail('Sonucu girilmiş kayıt iptal edilemez.');
     $cancel = !array_key_exists('cancelled', $b) || !empty($b['cancelled']);
     q('UPDATE club_matches SET status=? WHERE club_id=? AND id=?', [$cancel ? 'cancelled' : 'scheduled', $u['club_id'], $m['id']]);
+    notify($u, group_audience($u, (int)$m['group_id']), 'match', ($m['opponent'] ?: $m['title']) . ($cancel ? ' iptal edildi' : ' yeniden programda'), tr_date($m['match_date']) . ' · ' . $m['start_time'], (int)$m['id']);
     audit($u, $cancel ? 'match.cancel' : 'match.restore', 'match', (int)$m['id']);
     return ['ok' => true];
 }
@@ -195,6 +200,7 @@ function r_news_save(array $u, array $b): array {
     }
     if ($old && $old['photo_path'] !== $photo) delete_photo($old['photo_path']);
     audit($u, 'news.save', 'news', $id);
+    if (!$old) notify($u, $group ? group_audience($u, $group) : club_audience($u), 'news', $title, 'Yeni haber', $id);
     return ['id' => $id];
 }
 function r_news_delete(array $u, array $b): array {

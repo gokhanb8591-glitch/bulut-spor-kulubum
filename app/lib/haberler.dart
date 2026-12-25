@@ -371,10 +371,10 @@ class _HaberFormSayfasiState extends State<HaberFormSayfasi> {
                   ? Image.memory(_yeniFoto!, fit: BoxFit.cover, width: double.infinity)
                   : _eskiFoto
                       ? SizedBox(width: double.infinity, child: HaberGorseli(api: widget.api, haber: widget.ilk!))
-                      : const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(Icons.add_a_photo, size: 44, color: Renk.mavi),
-                          SizedBox(height: 8),
-                          Text(M.fotoEkle, style: TextStyle(color: Renk.mavi, fontWeight: FontWeight.w800, fontSize: 16)),
+                      : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Icon(Icons.add_a_photo, size: 44, color: Renk.ana),
+                          const SizedBox(height: 8),
+                          Text(M.fotoEkle, style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w800, fontSize: 16)),
                         ]),
             ),
           ),

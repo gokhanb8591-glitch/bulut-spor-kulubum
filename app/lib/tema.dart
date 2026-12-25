@@ -6,8 +6,31 @@ import 'api.dart';
 import 'metinler.dart';
 
 class Renk {
+  /// Kulübün kendi renkleri; giriş sonrası kulüp ayarından gelir.
+  static Color ana = mavi;
+  static Color ust = lacivert;
+  static void kulupRenkleri(Color a, Color u) {
+    ana = _koyult(a, 0.24);
+    ust = _koyult(u, 0.09);
+  }
+
+  /// Üstüne beyaz yazı yazılabilsin diye açık renkleri koyulaştırır.
+  static Color _koyult(Color c, double sinir) {
+    var r = c;
+    for (var i = 0; i < 20 && r.computeLuminance() > sinir; i++) {
+      r = Color.lerp(r, Colors.black, 0.12)!;
+    }
+    return r;
+  }
+
+  static List<Color> get gecis => [Color.lerp(ana, Colors.white, 0.12)!, Color.lerp(ana, ust, 0.55)!, ust];
   static const lacivert = Color(0xFF121F3C);
   static const panel = Color(0xFF22335C);
+  static void varsayilan() {
+    ana = mavi;
+    ust = lacivert;
+  }
+
   static const mavi = Color(0xFF167BB2);
   static const turuncu = Color(0xFFF5A623);
   static const zemin = Color(0xFFF3F6FB);
@@ -23,7 +46,7 @@ ThemeData temaOlustur(Color ana) {
     useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(seedColor: ana, primary: ana),
     scaffoldBackgroundColor: Renk.zemin,
-    appBarTheme: const AppBarTheme(backgroundColor: Renk.lacivert, foregroundColor: Colors.white, elevation: 0, centerTitle: false),
+    appBarTheme: AppBarTheme(backgroundColor: Renk.ust, foregroundColor: Colors.white, elevation: 0, centerTitle: false),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: Renk.turuncu, foregroundColor: Renk.lacivert),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -65,7 +88,7 @@ class UstBolum extends StatelessWidget {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
       child: Container(
-        color: Renk.lacivert,
+        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Renk.ust, Renk.ust, Color.lerp(Renk.ust, Renk.ana, 0.55)!])),
         child: CustomPaint(
           painter: BransDeseni(brans),
           child: SafeArea(bottom: false, child: Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 20), child: child)),
@@ -143,15 +166,15 @@ IconData bransSimgesi(String brans) => switch (brans) {
 
 /// Renk geçişli zemin ve köşesinde büyük branş simgesi.
 class BransZemini extends StatelessWidget {
-  const BransZemini({super.key, required this.brans, required this.child, this.renkler = const [Color(0xFF1C93D2), Color(0xFF14508F), Renk.lacivert], this.simgeBoyutu = 190});
+  const BransZemini({super.key, required this.brans, required this.child, this.renkler, this.simgeBoyutu = 190});
   final String brans;
   final Widget child;
-  final List<Color> renkler;
+  final List<Color>? renkler;
   final double simgeBoyutu;
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: renkler)),
+      decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: renkler ?? Renk.gecis)),
       child: Stack(children: [
         Positioned(right: -simgeBoyutu * 0.24, bottom: -simgeBoyutu * 0.28, child: Icon(bransSimgesi(brans), size: simgeBoyutu, color: const Color(0x24FFFFFF))),
         child,
@@ -169,7 +192,8 @@ class SayfaBasligi extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(children: [
       if (Navigator.canPop(context)) IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.geri),
-      Expanded(child: Text(metin, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800))),
+      Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(metin, maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)))),
+      const SizedBox(width: 8),
       if (dugme != null) dugme!,
     ]);
   }
@@ -185,16 +209,22 @@ String basHarfler(String ad) {
 
 /// Sporcunun fotoğrafı; yoksa renkli zeminde baş harfleri.
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.api, required this.id, required this.ad, this.surum, this.boyut = 44});
+  const Avatar({super.key, required this.api, required this.id, required this.ad, this.surum, this.boyut = 44, this.forma, this.sporcu = false});
   final Api api;
   final dynamic id;
   final String ad;
   final dynamic surum;
   final double boyut;
+  final dynamic forma;
+
+  /// Sporcunun fotoğrafı yoksa büyük boylarda kulüp renginde formalı figür çizilir.
+  final bool sporcu;
   static const _renkler = [Renk.mavi, Color(0xFF1F3A7A), Color(0xFFC77700), Color(0xFF0F5C8A), Color(0xFF7A3FA0), Color(0xFF1E8E52)];
   @override
   Widget build(BuildContext context) {
-    final harf = Container(
+    final Widget harf = sporcu && boyut >= 60
+        ? ClipOval(child: SizedBox(width: boyut, height: boyut, child: CustomPaint(painter: FormaFiguru(forma: forma == null ? '' : '$forma', ana: Renk.ana, ust: Renk.ust))))
+        : Container(
       width: boyut,
       height: boyut,
       alignment: Alignment.center,
@@ -246,7 +276,7 @@ class SayiKutusu extends StatelessWidget {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Renk.panel, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(sayi, style: TextStyle(color: renk, fontSize: 24, fontWeight: FontWeight.w800)),
           Text(etiket, style: const TextStyle(color: Renk.acikMavi, fontSize: 12)),
@@ -254,6 +284,220 @@ class SayiKutusu extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Fotoğrafı olmayan sporcu için kulüp renginde, forma numaralı figür. Gerçek bir kişiyi göstermez.
+class FormaFiguru extends CustomPainter {
+  const FormaFiguru({required this.forma, required this.ana, required this.ust});
+  final String forma;
+  final Color ana;
+  final Color ust;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width;
+    final h = s.height;
+    final m = math.min(w, h * 1.05);
+    canvas.drawRect(Offset.zero & s, Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(ana, Colors.white, 0.62)!, Color.lerp(ana, Colors.white, 0.18)!]).createShader(Offset.zero & s));
+    canvas.drawCircle(Offset(w * 0.5, h * 0.42), m * 0.46, Paint()..color = const Color(0x22FFFFFF));
+    final cx = w / 2;
+    final ten = Paint()..color = Color.lerp(ana, Colors.white, 0.86)!;
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(cx, h * 0.5), width: m * 0.17, height: m * 0.2), Radius.circular(m * 0.06)), ten);
+    canvas.drawCircle(Offset(cx, h * 0.31), m * 0.16, ten);
+    final ty = h * 0.53;
+    final govde = Path()
+      ..moveTo(cx - m * 0.11, ty)
+      ..quadraticBezierTo(cx, ty + m * 0.1, cx + m * 0.11, ty)
+      ..quadraticBezierTo(cx + m * 0.36, ty + m * 0.04, cx + m * 0.42, h + 2)
+      ..lineTo(cx - m * 0.42, h + 2)
+      ..quadraticBezierTo(cx - m * 0.36, ty + m * 0.04, cx - m * 0.11, ty)
+      ..close();
+    canvas.drawPath(govde, Paint()..color = ana);
+    canvas.save();
+    canvas.clipPath(govde);
+    final serit = Paint()..color = const Color(0x33FFFFFF);
+    canvas.drawRect(Rect.fromLTWH(cx - m * 0.31, ty, m * 0.05, h), serit);
+    canvas.drawRect(Rect.fromLTWH(cx + m * 0.26, ty, m * 0.05, h), serit);
+    canvas.restore();
+    if (forma.isEmpty) return;
+    final yazi = TextPainter(text: TextSpan(text: forma, style: TextStyle(fontFamily: 'Roboto', color: Colors.white, fontWeight: FontWeight.w900, fontSize: m * 0.2)), textDirection: TextDirection.ltr)..layout();
+    yazi.paint(canvas, Offset(cx - yazi.width / 2, ty + m * 0.13));
+  }
+
+  @override
+  bool shouldRepaint(FormaFiguru e) => e.forma != forma || e.ana != ana || e.ust != ust;
+}
+
+/// Kulübün logosu; yoksa baş harfleri.
+class KulupArmasi extends StatelessWidget {
+  const KulupArmasi({super.key, required this.api, this.boyut = 52});
+  final Api api;
+  final double boyut;
+  @override
+  Widget build(BuildContext context) {
+    final harf = Center(child: Text(basHarfler('${api.kulup['name'] ?? ''}'), style: TextStyle(color: Renk.ust, fontWeight: FontWeight.w900, fontSize: boyut * 0.36)));
+    return Container(
+      width: boyut,
+      height: boyut,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(boyut * 0.3)),
+      child: api.kulup['logo_v'] == null
+          ? harf
+          : Image.network(api.logoAdresi(), headers: api.yetkiBasliklari, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => harf),
+    );
+  }
+}
+
+/// Üst bölüm, yenilenebilir liste ve isteğe bağlı alt düğmeden oluşan sayfa düzeni.
+class Sayfa extends StatelessWidget {
+  const Sayfa({super.key, required this.api, required this.baslik, required this.cocuklar, this.dugme, this.ustEk, this.alt, this.mesgul = false, this.hata, this.yenile, this.kaydirma});
+  final Api api;
+  final String baslik;
+  final List<Widget> cocuklar;
+  final Widget? dugme;
+  final Widget? ustEk;
+  final Widget? alt;
+  final bool mesgul;
+  final String? hata;
+  final Future<void> Function()? yenile;
+  final ScrollController? kaydirma;
+  @override
+  Widget build(BuildContext context) {
+    final liste = ListView(controller: kaydirma, physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 16, 16, 28), children: [
+      if (hata != null) Padding(padding: const EdgeInsets.all(8), child: Text(hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+      ...cocuklar,
+    ]);
+    return Material(
+      color: Renk.zemin,
+      child: Column(children: [
+        UstBolum(
+          brans: '${api.brans['key'] ?? ''}',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SayfaBasligi(baslik, dugme: dugme), if (ustEk != null) Padding(padding: const EdgeInsets.only(top: 14), child: ustEk)]),
+        ),
+        SizedBox(height: 3, child: mesgul ? LinearProgressIndicator(minHeight: 3, color: Renk.ana) : null),
+        Expanded(child: yenile == null ? liste : RefreshIndicator(onRefresh: yenile!, child: liste)),
+        if (alt != null) Container(color: Colors.white, child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: alt))),
+      ]),
+    );
+  }
+}
+
+/// Sunucudan tek yanıt yükleyen sayfaların ortak durumu. Geç gelen eski yanıtı yok sayar.
+mixin Yukleyici<T extends StatefulWidget> on State<T> {
+  Json veri = {};
+  bool mesgul = true;
+  String? hata;
+  int _sira = 0;
+  Future<Json> getir();
+
+  @override
+  void initState() {
+    super.initState();
+    yukle();
+  }
+
+  Future<void> yukle() async {
+    final sira = ++_sira;
+    setState(() {
+      mesgul = true;
+      hata = null;
+    });
+    try {
+      final d = await getir();
+      if (mounted && sira == _sira) setState(() => veri = d);
+    } catch (e) {
+      if (mounted && sira == _sira) setState(() => hata = e.toString());
+    } finally {
+      if (mounted && sira == _sira) setState(() => mesgul = false);
+    }
+  }
+
+  Future<void> git(Widget sayfa) async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => sayfa));
+    if (mounted) await yukle();
+  }
+}
+
+/// Üst bölümdeki turuncu ekleme düğmesi.
+class EkleDugmesi extends StatelessWidget {
+  const EkleDugmesi(this.metin, {super.key, required this.onPressed});
+  final String metin;
+  final VoidCallback? onPressed;
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(backgroundColor: Renk.turuncu, foregroundColor: Renk.lacivert, minimumSize: const Size(48, 46), padding: const EdgeInsets.symmetric(horizontal: 14)),
+        icon: const Icon(Icons.add),
+        label: Text(metin),
+      );
+}
+
+/// Üst bölümde ya da sayfada tek seçimli yuvarlak düğmeler.
+class Secenekler extends StatelessWidget {
+  const Secenekler({super.key, required this.secenekler, required this.secili, required this.sec, this.koyuZemin = true});
+  final Map<String, String> secenekler;
+  final String secili;
+  final void Function(String) sec;
+  final bool koyuZemin;
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        for (final e in secenekler.entries)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Material(
+              color: e.key == secili ? (koyuZemin ? Colors.white : Renk.ana) : (koyuZemin ? const Color(0x24FFFFFF) : Colors.white),
+              borderRadius: BorderRadius.circular(999),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => sec(e.key),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44, minWidth: 60),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(e.value, style: TextStyle(fontWeight: FontWeight.w700, color: e.key == secili ? (koyuZemin ? Renk.lacivert : Colors.white) : (koyuZemin ? Colors.white : Renk.gri))),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Ay seçici: önceki ve sonraki ay düğmeleri. [ay] "2026-12" biçimindedir.
+class AySecici extends StatelessWidget {
+  const AySecici({super.key, required this.ay, required this.sec, this.ileri = 0});
+  final String ay;
+  final void Function(String) sec;
+
+  /// İçinde bulunulan aydan kaç ay ilerisi seçilebilir.
+  final int ileri;
+  @override
+  Widget build(BuildContext context) {
+    final b = DateTime.now();
+    final son = ayKaydir('${b.year}-${b.month.toString().padLeft(2, '0')}', ileri);
+    return Container(
+      decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(999)),
+      child: Row(children: [
+        IconButton(onPressed: () => sec(ayKaydir(ay, -1)), icon: const Icon(Icons.chevron_left, color: Colors.white), tooltip: M.oncekiAy),
+        Expanded(child: Text(ayAdi(ay), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17))),
+        IconButton(onPressed: ay.compareTo(son) >= 0 ? null : () => sec(ayKaydir(ay, 1)), icon: const Icon(Icons.chevron_right), color: Colors.white, disabledColor: const Color(0x55FFFFFF), tooltip: M.sonrakiAy),
+      ]),
+    );
+  }
+}
+
+String ayKaydir(String ay, int n) {
+  final p = ay.split('-');
+  final d = DateTime(int.parse(p[0]), int.parse(p[1]) + n);
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}';
+}
+
+String ayAdi(String ay) {
+  final p = ay.split('-');
+  return p.length < 2 ? ay : '${M.aylar[int.parse(p[1]) - 1]} ${p[0]}';
 }
 
 /// Liste boşken gösterilen büyük simge ve açıklama.

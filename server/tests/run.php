@@ -277,6 +277,121 @@ $ev = handle('GET', 'home', [], [], $B);
 check('ana sayfada sıradaki maç, son sonuç ve haberler', $ev['next_match']['status'] === 'scheduled' && (int)$ev['last_match']['our_score'] === 58 && count($ev['news']) === 3);
 check('veli ana sayfası yalnız kendi gruplarından', in_array((int)handle('GET', 'home', [], [], $pB)['next_match']['group_id'], $velininGruplari, true));
 
+// ---- 12) Aidat ----
+create_club('kulup-d', 'Aidat Kulübü', 'D Yönetici', '5551113300', 'sifre12345', 'football'); $D = login('kulup-d', '5551113300', 'sifre12345');
+$gun0 = date('Y-m'); $ayOnce = fn(int $n) => date('Y-m', strtotime(date('Y-m-01') . " -$n months"));
+$kulupD = ['name' => 'Aidat Kulübü', 'dues_amount' => 1000.10, 'dues_day' => 1, 'passive_after_days' => 0, 'sibling_discount' => 25];
+$gD = handle('POST', 'groups', [], ['name' => 'U10'], $D)['id'];
+check('tutar yokken aidat oluşmaz', call('POST', 'dues/generate', [], ['period' => $gun0], $D)[0] === 400);
+handle('POST', 'club', [], $kulupD, $D);
+$spr = fn(string $ad, string $dogum, string $tel) => handle('POST', 'athletes', [], ['full_name' => $ad, 'birth_date' => $dogum, 'group_id' => $gD, 'guardian_name' => 'Veli', 'guardian_phone' => $tel], $D);
+$s1r = $spr('Abi', '2012-01-01', '5557000001'); $s1 = $s1r['id']; $s2 = $spr('Kardeş', '2015-01-01', '5557000001')['id']; $s3 = $spr('Tek', '2014-01-01', '5557000002')['id']; $s4 = $spr('Burslu', '2014-01-01', '5557000003')['id'];
+$pD = login('kulup-d', '5557000001', $s1r['parent_initial_password']);
+handle('POST', 'exemptions', [], ['athlete_id' => $s4, 'from_period' => $ayOnce(1), 'to_period' => $gun0], $D);
+check('aidat üç sporcuya yazılır, muaf atlanır', handle('POST', 'dues/generate', [], ['period' => $gun0], $D)['created'] === 3);
+check('ikinci kez üretince yinelenmez', handle('POST', 'dues/generate', [], ['period' => $gun0], $D)['created'] === 0);
+$dl = handle('GET', 'dues', ['period' => $gun0], [], $D); $ch = array_column($dl['rows'], null, 'athlete_id');
+check('kardeş indirimi yalnız küçüğe, kuruşu kuruşuna', $ch[$s1]['amount'] === 1000.10 && $ch[$s2]['amount'] === 750.07 && $ch[$s2]['discount'] === 250.03 && $ch[$s3]['amount'] === 1000.10 && $dl['summary']['total'] === 2750.27);
+check('çok ileri ay reddedilir', call('POST', 'dues/generate', [], ['period' => date('Y-m', strtotime(date('Y-m-01') . ' +2 months'))], $D)[0] === 400);
+check('fazla tahsilat reddedilir', call('POST', 'dues/pay', [], ['charge_id' => $ch[$s1]['id'], 'amount' => '1000.11'], $D)[0] === 400);
+check('sıfır, eksi ve bozuk tutar reddedilir', !array_filter(['0', '-5', 'abc', '1.234', ''], fn($x) => call('POST', 'dues/pay', [], ['charge_id' => $ch[$s1]['id'], 'amount' => $x], $D)[0] !== 400));
+check('gelecek tarihli tahsilat reddedilir', call('POST', 'dues/pay', [], ['charge_id' => $ch[$s1]['id'], 'amount' => 1, 'paid_on' => $gunler(1)], $D)[0] === 400);
+$od1 = handle('POST', 'dues/pay', [], ['charge_id' => $ch[$s1]['id'], 'amount' => '400,05', 'method' => 'transfer'], $D);
+check('kısmi ödeme ve virgüllü tutar', $od1['remaining'] === 600.05);
+$od2 = handle('POST', 'dues/pay', [], ['charge_id' => $ch[$s1]['id'], 'amount' => 600.05], $D);
+check('ödenmiş aidata ikinci tahsilat yok', $od2['remaining'] === 0.0 && call('POST', 'dues/pay', [], ['charge_id' => $ch[$s1]['id'], 'amount' => 1], $D)[0] === 409);
+$oz = handle('GET', 'dues', ['period' => $gun0], [], $D)['summary'];
+check('özet: ödenen ve kalan', $oz['paid'] === 1000.10 && $oz['remaining'] === 1750.17 && $oz['paid_count'] === 1);
+check('tahsilat iptali borcu geri açar, iki kez iptal olmaz', call('POST', 'dues/pay-cancel', [], ['id' => $od2['id']], $D)[0] === 200 && call('POST', 'dues/pay-cancel', [], ['id' => $od2['id']], $D)[0] === 400
+    && handle('GET', 'dues/athlete', ['athlete_id' => $s1], [], $D)['debt'] === 600.05);
+check('tutar ödenenin altına inemez, sıfırlanabilir', call('POST', 'dues/charge', [], ['id' => $ch[$s1]['id'], 'amount' => 100], $D)[0] === 400 && call('POST', 'dues/charge', [], ['id' => $ch[$s3]['id'], 'amount' => 0], $D)[0] === 200
+    && array_column(handle('GET', 'dues', ['period' => $gun0], [], $D)['rows'], 'status', 'athlete_id')[$s3] === 'paid');
+handle('POST', 'dues/custom', [], ['athlete_id' => $s3, 'amount' => 300], $D); handle('POST', 'dues/generate', [], ['period' => $ayOnce(1)], $D);
+$ch1 = array_column(handle('GET', 'dues', ['period' => $ayOnce(1)], [], $D)['rows'], null, 'athlete_id');
+check('özel tutar sonraki tahakkukta geçerli', $ch1[$s3]['amount'] === 300.0 && !isset($ch1[$s4]));
+$muaf = handle('POST', 'exemptions', [], ['athlete_id' => $s1, 'from_period' => $ayOnce(1)], $D);
+check('muafiyet ödemesiz ayı kaldırır, ödemeliye dokunmaz', $muaf['removed'] === 1 && count(handle('GET', 'dues/athlete', ['athlete_id' => $s1], [], $D)['charges']) === 1);
+check('ters muafiyet aralığı reddedilir', call('POST', 'exemptions', [], ['athlete_id' => $s3, 'from_period' => $gun0, 'to_period' => $ayOnce(1)], $D)[0] === 400);
+check('sınır kapalıyken pasife alma önerisi yok', handle('GET', 'dues', [], [], $D)['over_limit'] === []);
+handle('POST', 'club', [], ['passive_after_days' => 5] + $kulupD, $D);
+$asan = array_map('intval', array_column(handle('GET', 'dues', [], [], $D)['over_limit'], 'id'));
+check('gün sınırını aşan borçlular listelenir', in_array($s2, $asan, true) && in_array($s3, $asan, true));
+check('yalnız listedeki sporcu pasife alınır', handle('POST', 'dues/passivate', [], ['athlete_ids' => [$s3, $s4]], $D)['count'] === 1 && (int)array_column(handle('GET', 'athletes', [], [], $D)['rows'], 'is_active', 'id')[$s4] === 1);
+handle('POST', 'club', [], ['name' => 'Aidat Kulübü', 'dues_amount' => 1000], $D);
+check('eski uygulama kardeş indirimini silmez', (int)handle('GET', 'me', [], [], $D)['club']['sibling_discount'] === 25);
+// Yetki
+$pdet = handle('GET', 'dues/athlete', ['athlete_id' => $s1], [], $pD);
+check('veli kendi çocuğunun aidatını görür, notu görmez', count($pdet['charges']) === 1 && !array_key_exists('note', $pdet['charges'][0]) && !array_key_exists('note', $pdet['payments'][0]));
+check('veli başka çocuğun aidatını göremez', $denied(call('GET', 'dues/athlete', ['athlete_id' => $s3], [], $pD)));
+$pcA = login('kulup-a', '5550000100'); $coachB = login('kulup-b', '5550000002');
+foreach (['GET dues', 'GET cash', 'GET exemptions', 'POST dues/generate', 'POST dues/pay', 'POST dues/pay-cancel', 'POST dues/charge', 'POST dues/custom', 'POST dues/remind', 'POST dues/passivate', 'POST exemptions', 'POST exemptions/delete', 'POST cash', 'POST cash/cancel', 'POST athletes/erase', 'POST club/logo', 'POST demo/fill'] as $k) {
+    [$m, $r] = explode(' ', $k); $bd = ['period' => $gun0, 'charge_id' => 1, 'amount' => 1, 'id' => 1, 'athlete_id' => 1, 'direction' => 'in', 'category' => 'x'];
+    check("hoca ve veli yapamaz: $k", call($m, $r, [], $bd, $coachB)[0] === 403 && call($m, $r, [], $bd, $pcA)[0] === 403);
+}
+check('hoca aidat dökümünü göremez', call('GET', 'dues/athlete', ['athlete_id' => $athB[0]['id']], [], $coachB)[0] === 403);
+check('hoca sporcu kartında borç görmez', !array_key_exists('debt', handle('GET', 'athlete-card', ['id' => handle('GET', 'athletes', [], [], $coachB)['rows'][0]['id']], [], $coachB)));
+// ---- 13) Kasa ----
+$once = handle('GET', 'cash', [], [], $D);
+check('kasada yalnız iptal edilmemiş aidat var', $once['summary']['dues'] === 400.05 && count($once['rows']) === 1);
+$g1 = handle('POST', 'cash', [], ['direction' => 'out', 'category' => 'Kira', 'amount' => '500.05', 'method' => 'cash'], $D); handle('POST', 'cash', [], ['direction' => 'in', 'category' => 'Sponsor', 'amount' => 1000], $D);
+$k = handle('GET', 'cash', [], [], $D);
+check('kasa toplamları', $k['summary'] === ['dues' => 400.05, 'other_in' => 1000.0, 'out' => 500.05, 'net' => 900.0] && $k['balance'] === ['cash' => 499.95, 'transfer' => 400.05, 'total' => 900.0] && $k['trend'][5]['in'] === 1400.05 && count($k['trend']) === 6);
+check('kasa kaydı iptal edilir', call('POST', 'cash/cancel', [], ['id' => $g1['id']], $D)[0] === 200 && handle('GET', 'cash', [], [], $D)['summary']['out'] === 0.0);
+check('kasa: tür ve yön zorunlu', call('POST', 'cash', [], ['direction' => 'x', 'category' => 'a', 'amount' => 1], $D)[0] === 400 && call('POST', 'cash', [], ['direction' => 'in', 'amount' => 1], $D)[0] === 400);
+// Kulüpler arası
+foreach (['dues/pay' => ['charge_id' => $ch[$s2]['id'], 'amount' => 1], 'dues/pay-cancel' => ['id' => $od1['id']], 'dues/charge' => ['id' => $ch[$s2]['id'], 'amount' => 1], 'dues/custom' => ['athlete_id' => $s1, 'amount' => 1], 'exemptions' => ['athlete_id' => $s1], 'exemptions/delete' => ['id' => $muaf['id']], 'cash/cancel' => ['id' => $g1['id']], 'athletes/erase' => ['id' => $s1, 'confirm_name' => 'Abi']] as $r => $b)
+    check("A yöneticisi D kaydına ulaşamaz: $r", $denied(call('POST', $r, [], $b, $A)));
+check('A yöneticisi D aidat dökümünü ve kartını göremez', $denied(call('GET', 'dues/athlete', ['athlete_id' => $s1], [], $A)) && $denied(call('GET', 'athlete-card', ['id' => $s1], [], $A)));
+check('VT: aidat başka kulübün sporcusuna yazılamaz', $fkBlocked('INSERT INTO dues_charges(club_id,athlete_id,period,amount_kurus,due_date,created_at) VALUES(?,?,?,?,?,?)', [$clubA, $s1, '2030-01', 1, '2030-01-01', now()]));
+check('VT: tahsilat başka kulübün aidatına yazılamaz', $fkBlocked('INSERT INTO dues_payments(club_id,charge_id,amount_kurus,method,paid_on,created_by,created_at) VALUES(?,?,?,?,?,?,?)', [$clubA, $ch[$s1]['id'], 1, 'cash', '2030-01-01', (int)$usersA[0]['id'], now()]));
+
+// ---- 14) Bildirimler ----
+$bd = handle('GET', 'notifications', [], [], $pD);
+check('veliye ödeme ve aidat bildirimi gelir', in_array('payment', array_column($bd['rows'], 'kind'), true) && in_array('dues', array_column($bd['rows'], 'kind'), true) && $bd['unread'] > 0);
+check('işlemi yapana bildirim gitmez', !in_array('payment', array_column(handle('GET', 'notifications', [], [], $D)['rows'], 'kind'), true));
+$h1 = handle('POST', 'dues/remind', [], ['period' => $gun0], $D)['count']; check('hatırlatma aynı gün yinelenmez', $h1 > 0 && handle('POST', 'dues/remind', [], ['period' => $gun0], $D)['count'] === 0);
+check('başkasının bildirimi okundu yapılamaz', (function () use ($pD, $D, $bd) { $n = handle('GET', 'notifications', [], [], $pD)['unread']; handle('POST', 'notifications/read', [], ['id' => $bd['rows'][0]['id']], $D); return handle('GET', 'notifications', [], [], $pD)['unread'] === $n; })());
+check('hepsi okundu yapılır', handle('POST', 'notifications/read', [], [], $pD)['unread'] === 0 && handle('GET', 'home', [], [], $pD)['unread'] === 0);
+
+// ---- 15) Takvim ve istatistik ----
+$ar = ['date_from' => $gunler(-14), 'date_to' => $gunler(14)];
+$tv = handle('GET', 'calendar', $ar, [], $pB);
+check('veli takvimde yalnız kendi gruplarını görür, yoklama sayısı almaz', $tv['trainings'] && !array_diff(array_map('intval', array_column($tv['trainings'], 'group_id')), $velininGruplari) && !array_key_exists('marked_count', $tv['trainings'][0]));
+check('takvim aralığı sınırlı', call('GET', 'calendar', ['date_from' => '2020-01-01', 'date_to' => '2026-01-01'], [], $pB)[0] === 400);
+$st = handle('GET', 'stats', ['date_from' => $gunler(-7), 'date_to' => $gunler(-1)], [], $B);
+$elle = q("SELECT COUNT(*) t,SUM(CASE WHEN x.status IN ('present','late') THEN 1 ELSE 0 END) g FROM attendance x JOIN trainings t ON t.id=x.training_id WHERE x.club_id=? AND t.training_date BETWEEN ? AND ? AND t.status IN ('completed','approved')", [$clubB, $gunler(-7), $gunler(-1)])->fetch();
+check('istatistik elle sayımla aynı', $st['summary']['total'] === (int)$elle['t'] && $st['summary']['rate'] === (int)round(100 * $elle['g'] / $elle['t']) && $st['previous'] !== null && array_sum(array_column($st['groups'], 'total')) === $st['summary']['total']);
+check('hoca istatistiği yalnız kendi grupları', !in_array('U14', array_column(handle('GET', 'stats', ['date_from' => $gunler(-14), 'date_to' => $gunler(0)], [], $coachB)['groups'], 'label'), true));
+check('veli istatistik göremez', call('GET', 'stats', $ar, [], $pB)[0] === 403);
+check('veri yokken istatistik boş döner', handle('GET', 'stats', $ar, [], $D)['summary'] === null);
+
+// ---- 16) Maç karnesi ----
+$oz = handle('GET', 'matches/summary', [], [], $B);
+check('galibiyet dökümü ve skorerler', $oz['played'] === 2 && $oz['won'] === 1 && $oz['lost'] === 1 && (int)$oz['scorers'][0]['points'] === 16);
+check('veli skorer adlarını almaz', handle('GET', 'matches/summary', [], [], $pB)['scorers'] === []);
+$oyn = array_values(array_filter(handle('GET', 'matches', ['scope' => 'past'], [], $B)['rows'], fn($m) => (int)$m['our_score'] === 58))[0]; $kd = array_values(array_filter(handle('GET', 'match', ['id' => $oyn['id']], [], $B)['roster'], fn($r) => (int)$r['in_squad'] === 1));
+check('sporcu toplamı takım skorunu aşamaz', call('POST', 'matches/points', [], ['id' => $oyn['id'], 'points' => [$kd[0]['id'] => 59]], $B)[0] === 400);
+check('kadroda olmayana sayı yazılamaz', call('POST', 'matches/points', [], ['id' => $oyn['id'], 'points' => [$aidA => 1]], $B)[0] === 400);
+handle('POST', 'matches/squad', [], ['id' => $oyn['id'], 'athlete_ids' => array_column(array_slice($kd, 0, 4), 'id')], $B);
+check('kadro değişince kalanların sayısı korunur', array_sum(array_map('intval', array_column(handle('GET', 'match', ['id' => $oyn['id']], [], $B)['roster'], 'points'))) === 38);
+check('sporcu kartında maç ve sayı', (fn($c) => $c['match_count'] === 1 && $c['points'] === 16)(handle('GET', 'athlete-card', ['id' => $kd[0]['id']], [], $B)));
+
+// ---- 17) Logo ve kişisel veri silme ----
+$lv = handle('POST', 'club/logo', [], ['image_base64' => $png], $D)['logo_v'];
+check('logo kulüp üyelerine görünür', handle('GET', 'me', [], [], $pD)['club']['logo_v'] === $lv && is_file(handle('GET', 'club-logo', [], [], $pD)['__file']) && !array_key_exists('logo_path', handle('GET', 'me', [], [], $pD)['club']));
+handle('POST', 'club/logo', [], ['remove' => true], $D); check('logo kaldırılır', call('GET', 'club-logo', [], [], $D)[0] === 404);
+handle('POST', 'athletes/photo', [], ['id' => $s1, 'image_base64' => $png], $D); $ff = handle('GET', 'athlete-photo', ['id' => $s1], [], $D)['__file'];
+check('ad yanlışsa silinmez', call('POST', 'athletes/erase', [], ['id' => $s1, 'confirm_name' => 'x'], $D)[0] === 400);
+check('sporcu silinince fotoğrafı ve listeden adı gider', call('POST', 'athletes/erase', [], ['id' => $s1, 'confirm_name' => 'Abi'], $D)[0] === 200 && !is_file($ff) && !in_array($s1, $idsA(handle('GET', 'athletes', [], [], $D)['rows'])));
+check('kardeşi olan veli hesabı kalır', call('GET', 'me', [], [], $pD)[0] === 200);
+check('kasa tutarı silmeden etkilenmez', handle('GET', 'cash', [], [], $D)['summary']['dues'] === 400.05);
+handle('POST', 'athletes/erase', [], ['id' => $s2, 'confirm_name' => 'Kardeş'], $D);
+check('son çocuk silinince veli hesabı kapanır ve ad kalmaz', call('GET', 'me', [], [], $pD)[0] === 401 && !q("SELECT 1 FROM users WHERE phone='5557000001'")->fetchColumn() && !q("SELECT 1 FROM notifications WHERE title LIKE '%Kardeş%' OR body LIKE '%Kardeş%' OR title LIKE '%Abi%' OR body LIKE '%Abi%'")->fetchColumn());
+check('silinen sporcu düzenlenemez', call('POST', 'athletes', [], ['id' => $s1, 'full_name' => 'x', 'birth_date' => '2012-01-01', 'group_id' => $gD], $D)[0] === 404);
+check('örnek veri gerçek kulübe yüklenemez', call('POST', 'demo/fill', [], [], $D)[0] === 403);
+handle('POST', 'club', [], ['dues_auto' => 1] + $kulupD, $D); $yeni = $spr('Yeni', '2013-01-01', '5557000009')['id']; handle('GET', 'home', [], [], $D);
+check('otomatik tahakkuk açıksa bu ay yazılır', count(handle('GET', 'dues/athlete', ['athlete_id' => $yeni], [], $D)['charges']) === 1);
+
 array_map('unlink', glob($yuklemeDizini . '/*/*.jpg')); array_map('rmdir', glob($yuklemeDizini . '/*')); @rmdir($yuklemeDizini);
 
 echo "Geçen: $pass\n";

@@ -1,0 +1,444 @@
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'form.dart';
+import 'grafik.dart';
+import 'maclar.dart' show Etiket;
+import 'metinler.dart';
+import 'paylas.dart';
+import 'tema.dart';
+
+String buAy() => tarihYaz(DateTime.now()).substring(0, 7);
+
+/// Bu aydan geriye ve ileriye ay seçenekleri.
+Map<String, String> aySecenekleri({int geri = 6, int ileri = 12}) => {for (var i = -geri; i <= ileri; i++) ayKaydir(buAy(), i): ayAdi(ayKaydir(buAy(), i))};
+
+(String, Color, Color) aidatEtiketi(dynamic durum) => switch ('$durum') {
+      'paid' => (M.aidatDurumlari['paid']!, const Color(0xFFDDF5E7), const Color(0xFF176B3F)),
+      'overdue' => (M.aidatDurumlari['overdue']!, const Color(0xFFFBE0E0), const Color(0xFF9B2323)),
+      'partial' => (M.aidatDurumlari['partial']!, const Color(0xFFFFF1D6), const Color(0xFF8A5300)),
+      _ => (M.aidatDurumlari['open']!, const Color(0xFFE8EDF5), Renk.gri),
+    };
+
+/// Tahsilat formu; tutar kalan borçla dolu gelir.
+Future<bool> aidatAl(BuildContext context, Api api, Json aidat, String ad) async {
+  final tamam = await formAc(
+    context,
+    baslik: '$ad · ${ayAdi('${aidat['period']}')}',
+    alanlar: [
+      Alan('amount', '${M.tutar} (${M.kalan.toLowerCase()} ${api.para(aidat['remaining'])})', tur: AlanTuru.sayi, zorunlu: true),
+      const Alan('method', M.yontem, tur: AlanTuru.secim, secenekler: M.yontemler, zorunlu: true),
+      const Alan('paid_on', M.tarihOdeme, tur: AlanTuru.tarih, zorunlu: true),
+      const Alan('note', M.notKisa),
+    ],
+    ilk: {'charge_id': aidat['id'], 'amount': paraYaz(aidat['remaining']).replaceAll('.', ''), 'method': 'cash', 'paid_on': tarihYaz(DateTime.now())},
+    kaydet: (d) => api.istek('dues/pay', method: 'POST', govde: d),
+  );
+  if (tamam && context.mounted) bilgiGoster(context, M.odemeAlindi);
+  return tamam;
+}
+
+/// Yöneticinin aylık aidat sayfası.
+class AidatSayfasi extends StatefulWidget {
+  const AidatSayfasi({super.key, required this.api});
+  final Api api;
+  @override
+  State<AidatSayfasi> createState() => _AidatSayfasiState();
+}
+
+class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
+  String _ay = buAy();
+  String _suzgec = '';
+  String _ara = '';
+
+  @override
+  Future<Json> getir() => widget.api.istek('dues', sorgu: {'period': _ay});
+
+  Future<void> _calistir(Future<String> Function() is_) async {
+    setState(() => mesgul = true);
+    try {
+      final m = await is_();
+      if (mounted) bilgiGoster(context, m);
+    } catch (e) {
+      if (mounted) bilgiGoster(context, e.toString());
+    }
+    if (mounted) await yukle();
+  }
+
+  Future<void> _olustur() => _calistir(() async => '${(await widget.api.istek('dues/generate', method: 'POST', govde: {'period': _ay}))['created']} ${M.aidatiOlusturuldu}');
+
+  Future<void> _menu(String s) async {
+    switch (s) {
+      case 'muaf':
+        await git(MuafSayfasi(api: widget.api));
+      case 'hatirlat':
+        if (!await onayIste(context, M.hatirlatSoru)) return;
+        await _calistir(() async => '${(await widget.api.istek('dues/remind', method: 'POST', govde: {'period': _ay}))['count']} ${M.hatirlatildi}');
+      case 'excel':
+        await csvPaylas(context, 'aidat-$_ay', [
+          [M.adSoyad, M.grup, M.tutar, 'Ödenen', M.kalan, M.durum],
+          for (final r in jsonSatirlar(veri['rows'])) [r['full_name'], r['group_name'], (r['amount'] as num).toDouble(), (r['paid'] as num).toDouble(), (r['remaining'] as num).toDouble(), M.aidatDurumlari['${r['status']}']],
+        ]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = widget.api;
+    final o = jsonHarita(veri['summary']);
+    final toplam = (o['total'] as num?) ?? 0;
+    final eksik = int.tryParse('${veri['missing']}') ?? 0;
+    final asan = jsonSatirlar(veri['over_limit']);
+    final hepsi = jsonSatirlar(veri['rows']);
+    final satirlar = hepsi.where((r) => (_suzgec.isEmpty || (r['status'] == 'paid') == (_suzgec == 'paid')) && kucukHarf('${r['full_name']}').contains(kucukHarf(_ara))).toList();
+    final gecici = '${veri['period']}' != _ay;
+    return Sayfa(
+      api: api,
+      baslik: M.aidat,
+      mesgul: mesgul,
+      hata: hata,
+      yenile: yukle,
+      dugme: PopupMenuButton<String>(
+        icon: const Icon(Icons.more_vert, color: Colors.white),
+        onSelected: _menu,
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'muaf', child: Text(M.muafListesi)),
+          if (hepsi.isNotEmpty) const PopupMenuItem(value: 'hatirlat', child: Text(M.hatirlat)),
+          if (hepsi.isNotEmpty) const PopupMenuItem(value: 'excel', child: Text(M.excel)),
+        ],
+      ),
+      ustEk: Column(children: [
+        AySecici(
+          ay: _ay,
+          ileri: 1,
+          sec: (a) {
+            setState(() => _ay = a);
+            yukle();
+          },
+        ),
+        const SizedBox(height: 16),
+        Row(children: [
+          Halka(oran: gecici || toplam <= 0 ? null : (100 * (o['paid'] as num) / toplam).floor()),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FittedBox(fit: BoxFit.scaleDown, child: Text(gecici ? '-' : api.para(o['paid']), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900))),
+              Text(gecici ? '' : '${M.toplanan} · ${o['paid_count']}/${o['count']} ${M.odeyen}', style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 13)),
+              const SizedBox(height: 8),
+              Text(gecici ? '' : '${M.kalan}: ${api.para(o['remaining'])}', style: const TextStyle(color: Renk.turuncu, fontWeight: FontWeight.w800, fontSize: 15)),
+              if (!gecici && ((o['overdue_total'] as num?) ?? 0) > 0) Text('${M.gecikenToplam}: ${api.para(o['overdue_total'])}', style: const TextStyle(color: Colors.white, fontSize: 13)),
+            ]),
+          ),
+        ]),
+      ]),
+      cocuklar: gecici
+          ? const []
+          : [
+              if (asan.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Kart(
+                    renk: const Color(0xFFFBE0E0),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${asan.length} ${M.pasifOneri}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF9B2323))),
+                      const SizedBox(height: 4),
+                      Text(asan.map((x) => '${x['full_name']} (${api.para(x['debt'])})').join(', '), style: const TextStyle(color: Renk.lacivert, fontSize: 13)),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: mesgul
+                              ? null
+                              : () async {
+                                  if (!await onayIste(context, M.pasifeAlSoru)) return;
+                                  await _calistir(() async {
+                                    await api.istek('dues/passivate', method: 'POST', govde: {'athlete_ids': [for (final x in asan) x['id']]});
+                                    return M.kaydedildi;
+                                  });
+                                },
+                          child: const Text(M.pasifeAl),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              if (eksik > 0 || hepsi.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Kart(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      if (hepsi.isEmpty) const Text(M.aidatYok, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert)),
+                      if (eksik > 0) Text('$eksik ${M.sporcuyaYazilacak}', style: const TextStyle(color: Renk.gri)),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(onPressed: mesgul ? null : _olustur, icon: const Icon(Icons.playlist_add_check), label: const Text(M.aidatOlustur)),
+                    ]),
+                  ),
+                ),
+              if (hepsi.isNotEmpty) ...[
+                Secenekler(koyuZemin: false, secenekler: {'': '${M.hepsi} (${hepsi.length})', 'unpaid': '${M.odemeyenler} (${hepsi.where((r) => r['status'] != 'paid').length})', 'paid': M.odeyenler}, secili: _suzgec, sec: (s) => setState(() => _suzgec = s)),
+                const SizedBox(height: 10),
+                TextField(onChanged: (v) => setState(() => _ara = v), decoration: const InputDecoration(hintText: M.ara, prefixIcon: Icon(Icons.search), isDense: true)),
+                const SizedBox(height: 12),
+              ],
+              for (final r in satirlar)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Kart(
+                    onTap: () => git(SporcuAidatSayfasi(api: api, sporcuId: '${r['athlete_id']}', yonetici: true)),
+                    child: Row(children: [
+                      Avatar(api: api, id: r['athlete_id'], ad: '${r['full_name']}', surum: r['photo_v'], boyut: 60, sporcu: true, forma: r['jersey_no']),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${r['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
+                          Text('${r['group_name']} · ${api.para(r['amount'])}', style: const TextStyle(color: Renk.gri, fontSize: 13)),
+                          const SizedBox(height: 6),
+                          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                            Etiket(aidatEtiketi(r['status'])),
+                            if (r['status'] != 'paid' && r['remaining'] != r['amount']) Text('${M.kalan} ${api.para(r['remaining'])}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.lacivert)),
+                          ]),
+                        ]),
+                      ),
+                      if (r['status'] != 'paid')
+                        FilledButton(
+                          style: FilledButton.styleFrom(minimumSize: const Size(60, 46), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                          onPressed: mesgul
+                              ? null
+                              : () async {
+                                  if (await aidatAl(context, api, r, '${r['full_name']}') && mounted) await yukle();
+                                },
+                          child: const Text(M.al),
+                        )
+                      else
+                        const Icon(Icons.check_circle, color: Renk.yesil, size: 30),
+                    ]),
+                  ),
+                ),
+            ],
+    );
+  }
+}
+
+/// Bir sporcunun aidat ayları ve ödemeleri. Veli yalnız görür.
+class SporcuAidatSayfasi extends StatefulWidget {
+  const SporcuAidatSayfasi({super.key, required this.api, required this.sporcuId, required this.yonetici});
+  final Api api;
+  final String sporcuId;
+  final bool yonetici;
+  @override
+  State<SporcuAidatSayfasi> createState() => _SporcuAidatSayfasiState();
+}
+
+class _SporcuAidatSayfasiState extends State<SporcuAidatSayfasi> with Yukleyici {
+  @override
+  Future<Json> getir() => widget.api.istek('dues/athlete', sorgu: {'athlete_id': widget.sporcuId});
+
+  Future<void> _form(String baslik, List<Alan> alanlar, Json ilk, String yol) async {
+    if (await formAc(context, baslik: baslik, alanlar: alanlar, ilk: ilk, kaydet: (d) => widget.api.istek(yol, method: 'POST', govde: d)) && mounted) await yukle();
+  }
+
+  Future<void> _odemeIptal(Json p) async {
+    if (!await onayIste(context, M.odemeIptal)) return;
+    try {
+      await widget.api.istek('dues/pay-cancel', method: 'POST', govde: {'id': p['id']});
+    } catch (e) {
+      if (mounted) bilgiGoster(context, e.toString());
+    }
+    if (mounted) await yukle();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = widget.api;
+    final s = jsonHarita(veri['athlete']);
+    final ad = '${s['full_name'] ?? ''}';
+    final borc = (veri['debt'] as num?) ?? 0;
+    final aylar = jsonSatirlar(veri['charges']);
+    final odemeler = jsonSatirlar(veri['payments']);
+    return Sayfa(
+      api: api,
+      baslik: ad.isEmpty ? M.aidat : ad,
+      mesgul: mesgul,
+      hata: hata,
+      yenile: yukle,
+      dugme: !widget.yonetici || s.isEmpty
+          ? null
+          : PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: Colors.white),
+              onSelected: (v) => v == 'muaf'
+                  ? muafFormu(context, api, sporcuId: widget.sporcuId, ad: ad).then((r) => r && mounted ? yukle() : null)
+                  : _form(M.ozelTutar, const [Alan('amount', M.ozelTutarAlan, tur: AlanTuru.sayi)], {'athlete_id': widget.sporcuId, 'amount': s['custom_amount'] == null ? '' : paraYaz(s['custom_amount']).replaceAll('.', '')}, 'dues/custom'),
+              itemBuilder: (_) => const [PopupMenuItem(value: 'muaf', child: Text(M.muafEkle)), PopupMenuItem(value: 'ozel', child: Text(M.ozelTutar))],
+            ),
+      ustEk: veri.isEmpty
+          ? null
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(borc > 0 ? M.borc : M.borcYok, style: const TextStyle(color: Color(0xFFDCE9F7), fontWeight: FontWeight.w600)),
+              if (borc > 0) Text(api.para(borc), style: const TextStyle(color: Renk.turuncu, fontSize: 32, fontWeight: FontWeight.w900)),
+              if (s['custom_amount'] != null) Text('${M.ozelTutar}: ${api.para(s['custom_amount'])}', style: const TextStyle(color: Colors.white)),
+              for (final e in jsonSatirlar(veri['exemptions'])) Text('${M.muaf}: ${muafAraligi(e)}', style: const TextStyle(color: Colors.white)),
+            ]),
+      cocuklar: veri.isEmpty
+          ? const []
+          : [
+              const Baslik(M.aylik),
+              if (aylar.isEmpty) const Kart(child: SizedBox(width: double.infinity, child: Text(M.kayitYok, style: TextStyle(color: Renk.gri)))),
+              for (final c in aylar)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Kart(
+                    onTap: !widget.yonetici ? null : () => _form(M.tutariDegistir, const [Alan('amount', M.tutar, tur: AlanTuru.sayi, zorunlu: true), Alan('note', M.notKisa)], {'id': c['id'], 'amount': paraYaz(c['amount']).replaceAll('.', ''), 'note': c['note']}, 'dues/charge'),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(ayAdi('${c['period']}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
+                          Text('${api.para(c['amount'])} · ${M.sonOdeme} ${tarihGoster(c['due_date'])}', style: const TextStyle(color: Renk.gri, fontSize: 13)),
+                          if ((c['discount'] as num) > 0) Text('${api.para(c['discount'])} ${M.kardesIndirimi}', style: const TextStyle(color: Renk.yesil, fontSize: 13)),
+                          const SizedBox(height: 6),
+                          Etiket(aidatEtiketi(c['status'])),
+                        ]),
+                      ),
+                      if (c['status'] != 'paid')
+                        widget.yonetici
+                            ? FilledButton(
+                                onPressed: mesgul
+                                    ? null
+                                    : () async {
+                                        if (await aidatAl(context, api, c, ad) && mounted) await yukle();
+                                      },
+                                child: const Text(M.aidatAl),
+                              )
+                            : Text(api.para(c['remaining']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Renk.lacivert)),
+                    ]),
+                  ),
+                ),
+              const Baslik(M.odemeler),
+              if (odemeler.isEmpty) const Kart(child: SizedBox(width: double.infinity, child: Text(M.odemeYok, style: TextStyle(color: Renk.gri)))),
+              for (final p in odemeler)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Kart(
+                    child: Row(children: [
+                      const Icon(Icons.check_circle, color: Renk.yesil),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(api.para(p['amount']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
+                          Text([tarihGoster(p['paid_on']), M.yontemler['${p['method']}'], ayAdi('${p['period']}'), if ('${p['note'] ?? ''}'.isNotEmpty) p['note']].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
+                        ]),
+                      ),
+                      if (widget.yonetici) IconButton(onPressed: mesgul ? null : () => _odemeIptal(p), icon: const Icon(Icons.undo, color: Renk.gri), tooltip: M.iptalEtOdeme),
+                    ]),
+                  ),
+                ),
+            ],
+    );
+  }
+}
+
+String muafAraligi(Json e) => e['to_period'] == null ? '${ayAdi('${e['from_period']}')} · ${M.suresiz}' : '${ayAdi('${e['from_period']}')} - ${ayAdi('${e['to_period']}')}';
+
+Future<bool> muafFormu(BuildContext context, Api api, {String? sporcuId, String? ad}) async {
+  var sporcular = <String, String>{if (sporcuId != null) sporcuId: ad ?? ''};
+  if (sporcuId == null) {
+    try {
+      sporcular = {for (final s in jsonSatirlar((await api.istek('athletes', sorgu: {'active': '1'}))['rows'])) '${s['id']}': '${s['full_name']} (${s['group_name']})'};
+    } catch (e) {
+      if (context.mounted) bilgiGoster(context, e.toString());
+      return false;
+    }
+  }
+  if (!context.mounted) return false;
+  return formAc(
+    context,
+    baslik: M.muafEkle,
+    aciklama: M.muafAciklama,
+    alanlar: [
+      Alan('athlete_id', M.adSoyad, tur: AlanTuru.secim, secenekler: sporcular, zorunlu: true),
+      Alan('from_period', M.baslangicAyi, tur: AlanTuru.secim, secenekler: aySecenekleri(), zorunlu: true),
+      Alan('to_period', M.bitisAyi, tur: AlanTuru.secim, secenekler: {'': M.suresiz, ...aySecenekleri(geri: 0, ileri: 24)}),
+      const Alan('reason', M.neden),
+    ],
+    ilk: {'athlete_id': sporcuId, 'from_period': buAy(), 'to_period': ''},
+    kaydet: (d) => api.istek('exemptions', method: 'POST', govde: d),
+  );
+}
+
+class MuafSayfasi extends StatelessWidget {
+  const MuafSayfasi({super.key, required this.api});
+  final Api api;
+  @override
+  Widget build(BuildContext context) {
+    return ListeSayfasi(
+      baslik: M.muafListesi,
+      yukle: () async => jsonSatirlar((await api.istek('exemptions'))['rows']),
+      ekle: (c) => muafFormu(c, api),
+      satir: (c, s, yenile) => ListTile(
+        title: Text('${s['full_name']} · ${s['group_name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text([muafAraligi(s), if ('${s['reason']}'.isNotEmpty) s['reason'], if (!jsonEvet(s['is_active'])) M.suresiDoldu].join(' · ')),
+        trailing: IconButton(
+          icon: const Icon(Icons.delete_outline),
+          tooltip: M.sil,
+          onPressed: () async {
+            if (!await onayIste(c, M.silinsinMi, evet: M.sil)) return;
+            try {
+              await api.istek('exemptions/delete', method: 'POST', govde: {'id': s['id']});
+            } catch (e) {
+              if (c.mounted) bilgiGoster(c, e.toString());
+            }
+            await yenile();
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Velinin çocukları ve borçları.
+class VeliAidatSayfasi extends StatefulWidget {
+  const VeliAidatSayfasi({super.key, required this.api});
+  final Api api;
+  @override
+  State<VeliAidatSayfasi> createState() => _VeliAidatSayfasiState();
+}
+
+class _VeliAidatSayfasiState extends State<VeliAidatSayfasi> with Yukleyici {
+  @override
+  Future<Json> getir() => widget.api.istek('home');
+
+  @override
+  Widget build(BuildContext context) {
+    final cocuklar = jsonSatirlar(veri['children']);
+    final toplam = cocuklar.fold<num>(0, (t, c) => t + ((c['debt'] as num?) ?? 0));
+    return Sayfa(
+      api: widget.api,
+      baslik: M.aidat,
+      mesgul: mesgul,
+      hata: hata,
+      yenile: yukle,
+      ustEk: veri.isEmpty ? null : Text(toplam > 0 ? '${M.borc}: ${widget.api.para(toplam)}' : M.borcYok, style: TextStyle(color: toplam > 0 ? Renk.turuncu : Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
+      cocuklar: [
+        if (!mesgul && hata == null && cocuklar.isEmpty) const BosDurum(simge: Icons.payments_outlined, metin: M.kayitYok),
+        for (final c in cocuklar)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Kart(
+              onTap: () => git(SporcuAidatSayfasi(api: widget.api, sporcuId: '${c['id']}', yonetici: false)),
+              child: Row(children: [
+                Avatar(api: widget.api, id: c['id'], ad: '${c['full_name']}', surum: c['photo_v'], boyut: 72, sporcu: true, forma: c['jersey_no']),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${c['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Renk.lacivert)),
+                    Text('${c['group_name']}', style: const TextStyle(color: Renk.gri)),
+                    const SizedBox(height: 4),
+                    Text(((c['debt'] as num?) ?? 0) > 0 ? '${M.borc}: ${widget.api.para(c['debt'])}' : M.borcYok, style: TextStyle(fontWeight: FontWeight.w800, color: ((c['debt'] as num?) ?? 0) > 0 ? Renk.kirmizi : Renk.yesil)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right, color: Renk.gri),
+              ]),
+            ),
+          ),
+      ],
+    );
+  }
+}

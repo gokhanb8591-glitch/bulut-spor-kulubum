@@ -21,14 +21,16 @@ class KulupAyarSayfasi extends StatelessWidget {
   Widget build(BuildContext context) {
     return FormSayfasi(
       baslik: M.kulupAyarlari,
-      ilk: kulup,
+      ilk: {...kulup, 'dues_amount': paraYaz(kulup['dues_amount']).replaceAll('.', '')},
       alanlar: const [
         Alan('name', M.kulupAdi, zorunlu: true),
-        Alan('color_primary', M.anaRenk),
-        Alan('color_secondary', M.ikinciRenk),
+        Alan('color_primary', M.anaRenk, tur: AlanTuru.renk),
+        Alan('color_secondary', M.ikinciRenk, tur: AlanTuru.renk),
         Alan('currency', M.paraBirimi),
         Alan('dues_amount', M.aidatTutari, tur: AlanTuru.sayi),
         Alan('dues_day', M.odemeGunu, tur: AlanTuru.sayi),
+        Alan('sibling_discount', M.kardesYuzde, tur: AlanTuru.sayi),
+        Alan('dues_auto', M.otomatikAidat, tur: AlanTuru.anahtar),
         Alan('passive_after_days', M.pasifGun, tur: AlanTuru.sayi),
       ],
       kaydet: (d) => api.istek('club', method: 'POST', govde: d),

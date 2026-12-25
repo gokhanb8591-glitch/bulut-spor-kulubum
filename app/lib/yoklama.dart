@@ -4,90 +4,6 @@ import 'api.dart';
 import 'form.dart';
 import 'metinler.dart';
 import 'tema.dart';
-import 'yonetim.dart';
-
-class IdmanlarSayfasi extends StatefulWidget {
-  const IdmanlarSayfasi({super.key, required this.api, required this.yonetici});
-  final Api api;
-  final bool yonetici;
-  @override
-  State<IdmanlarSayfasi> createState() => _IdmanlarSayfasiState();
-}
-
-class _IdmanlarSayfasiState extends State<IdmanlarSayfasi> {
-  final _liste = GlobalKey<ListeSayfasiState>();
-  DateTime _ilk = DateTime.now().subtract(const Duration(days: 7));
-  DateTime _son = DateTime.now().add(const Duration(days: 7));
-
-  Future<void> _aralik() async {
-    final r = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime(DateTime.now().year + 2), initialDateRange: DateTimeRange(start: _ilk, end: _son));
-    if (r == null || !mounted) return;
-    setState(() {
-      _ilk = r.start;
-      _son = r.end;
-    });
-    await _liste.currentState?.yenile();
-  }
-
-  Future<void> _uret() async {
-    final bugun = DateTime.now();
-    try {
-      final r = await widget.api.istek('trainings/generate', method: 'POST', govde: {'date_from': tarihYaz(bugun), 'date_to': tarihYaz(bugun.add(const Duration(days: 28)))});
-      if (mounted) bilgiGoster(context, '${r['created']} ${M.uretildi}');
-    } catch (e) {
-      if (mounted) bilgiGoster(context, e.toString());
-    }
-    await _liste.currentState?.yenile();
-  }
-
-  Future<bool> _ekle(BuildContext c) async {
-    final gruplar = await secenekYukle(widget.api, 'groups');
-    final sahalar = await secenekYukle(widget.api, 'venues');
-    if (!c.mounted) return false;
-    return formAc(
-      c,
-      baslik: M.idmanEkle,
-      alanlar: [
-        Alan('group_id', M.grup, tur: AlanTuru.secim, secenekler: gruplar, zorunlu: true),
-        Alan('venue_id', M.saha, tur: AlanTuru.secim, secenekler: sahalar),
-        const Alan('training_date', M.tarih, tur: AlanTuru.tarih, zorunlu: true),
-        const Alan('start_time', M.baslangic, tur: AlanTuru.saat, zorunlu: true),
-        const Alan('duration_minutes', M.sure, tur: AlanTuru.sayi),
-      ],
-      ilk: {'training_date': tarihYaz(DateTime.now()), 'duration_minutes': 60},
-      kaydet: (d) => widget.api.istek('trainings', method: 'POST', govde: d),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListeSayfasi(
-      key: _liste,
-      baslik: M.yoklama,
-      eylemler: [
-        IconButton(onPressed: _aralik, icon: const Icon(Icons.date_range), tooltip: M.tarih),
-        if (widget.yonetici) IconButton(onPressed: _uret, icon: const Icon(Icons.auto_awesome_motion), tooltip: M.saatlerdenUret),
-      ],
-      yukle: () async => jsonSatirlar((await widget.api.istek('trainings', sorgu: {'date_from': tarihYaz(_ilk), 'date_to': tarihYaz(_son)}))['rows']),
-      ekle: _ekle,
-      satir: (c, s, yenile) {
-        final bekleyen = int.tryParse('${s['pending_corrections']}') ?? 0;
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
-            title: Text('${s['group_name']} · ${tarihGoster(s['training_date'])} ${s['start_time']}'),
-            subtitle: Text('${s['venue_name'] ?? '-'} · ${M.idmanDurumlari['${s['status']}'] ?? s['status']} · ${s['marked_count']} ${M.isaretlendi}${bekleyen > 0 ? ' · $bekleyen ${M.bekleyenDuzeltme}' : ''}'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              await Navigator.push(c, MaterialPageRoute<void>(builder: (_) => YoklamaSayfasi(api: widget.api, idmanId: '${s['id']}', yonetici: widget.yonetici)));
-              await yenile();
-            },
-          ),
-        );
-      },
-    );
-  }
-}
 
 class YoklamaSayfasi extends StatefulWidget {
   const YoklamaSayfasi({super.key, required this.api, required this.idmanId, required this.yonetici});
@@ -207,7 +123,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 3),
         padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(color: Renk.panel, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(14)),
         child: Column(children: [
           Text('${_say(durum)}', style: TextStyle(color: renk, fontSize: 20, fontWeight: FontWeight.w800)),
           Text(M.yoklamaDurumlari[durum] ?? durum, style: const TextStyle(color: Renk.acikMavi, fontSize: 11)),
@@ -224,10 +140,10 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Column(children: [
           Row(children: [
-            Avatar(api: widget.api, id: s['athlete_id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 44),
+            Avatar(api: widget.api, id: s['athlete_id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 60, sporcu: true, forma: s['jersey_no']),
             const SizedBox(width: 10),
             Expanded(child: Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Renk.lacivert))),
-            if (s['jersey_no'] != null) Text('#${s['jersey_no']}', style: const TextStyle(color: Renk.mavi, fontWeight: FontWeight.w800)),
+            if (s['jersey_no'] != null) Text('#${s['jersey_no']}', style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 8),
           Row(children: [
@@ -354,9 +270,7 @@ class DuzeltmelerSayfasi extends StatelessWidget {
     return ListeSayfasi(
       baslik: M.duzeltmeler,
       yukle: () async => jsonSatirlar((await api.istek('corrections'))['rows']),
-      satir: (c, s, yenile) => Card(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Padding(
+      satir: (c, s, yenile) => Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${s['group_name']} · ${tarihGoster(s['training_date'])} ${s['start_time']}', style: Theme.of(c).textTheme.titleMedium),
@@ -372,7 +286,6 @@ class DuzeltmelerSayfasi extends StatelessWidget {
             ]),
           ]),
         ),
-      ),
     );
   }
 }

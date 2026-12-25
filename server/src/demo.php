@@ -37,21 +37,62 @@ function seed_demo(string $code = 'ornek', string $adminPhone = '5550000001', st
         $post('attendance/complete', ['training_id' => $t['id']]);
         if ($k % 2 === 0) $post('attendance/approve', ['training_id' => $t['id']]);
     }
-    // Maçlar ve haberler
+    q('UPDATE clubs SET sibling_discount=20 WHERE code=?', [$code]);
+    demo_fill($tok);
+    return ['club_code' => $code, 'password' => $password, 'admin' => $adminPhone, 'coach' => '5550000002', 'parent' => '5550000100'];
+}
+
+/** Örnek kulüpte boş duran bölümleri (maç, haber, aidat, kasa) uydurma veriyle doldurur; dolu bölüme dokunmaz. */
+function demo_fill(string $tok): void {
+    $u = auth_user($tok); $c = $u['club_id'];
+    $post = fn(string $r, array $b) => handle('POST', $r, [], $b, $tok);
     $gun = fn(int $n) => date('Y-m-d', strtotime(($n >= 0 ? '+' : '') . $n . ' days'));
-    foreach ([
+    $bos = fn(string $t) => !q("SELECT 1 FROM $t WHERE club_id=?", [$c])->fetchColumn();
+    $groups = []; foreach (r_groups($u)['rows'] as $g) $groups[$g['name']] = (int)$g['id'];
+    $team = q('SELECT id,jersey_no,position FROM athletes WHERE club_id=? AND deleted_at IS NULL ORDER BY id', [$c])->fetchAll();
+    $pos = club_sport($u)['positions'];
+    foreach ($team as $n => $a) {
+        if ($a['jersey_no'] === null) q('UPDATE athletes SET jersey_no=? WHERE club_id=? AND id=?', [$n + 4, $c, $a['id']]);
+        if ($a['position'] === '' && $pos) q('UPDATE athletes SET position=? WHERE club_id=? AND id=?', [$pos[$n % count($pos)], $c, $a['id']]);
+    }
+    if ($bos('club_matches')) foreach ([
         ['U12', 'Lig maçı', 'Mavi Yıldız SK', 1, 'Merkez Salon', 3, '14:00', null],
         ['U14', 'Hazırlık maçı', 'Kuzey Gençlik', 0, 'Kuzey Spor Salonu', 6, '16:30', null],
         ['U10', 'Şenlik', 'Güneş Spor', 1, 'Açık Saha', 10, '11:00', null],
         ['U14', 'Lig maçı', 'Çınar SK', 1, 'Merkez Salon', -4, '15:00', [58, 51, '14-12, 16-10, 13-15, 15-14']],
         ['U12', 'Lig maçı', 'Deniz Yıldızı', 0, 'Sahil Salonu', -9, '13:00', [40, 44, '']],
     ] as [$g, $title, $opp, $home, $place, $n, $time, $score]) {
+        if (!isset($groups[$g])) continue;
         $mid = $post('matches', ['group_id' => $groups[$g], 'title' => $title, 'opponent' => $opp, 'is_home' => $home, 'place' => $place, 'match_date' => $gun($n), 'start_time' => $time])['id'];
-        if ($n < 5) $post('matches/squad', ['id' => $mid, 'athlete_ids' => array_slice(array_column(handle('GET', 'match', ['id' => $mid], [], $tok)['roster'], 'id'), 0, 5)]);
-        if ($score) $post('matches/result', ['id' => $mid, 'our_score' => $score[0], 'their_score' => $score[1], 'score_detail' => $score[2]]);
+        $kadro = array_slice(array_column(handle('GET', 'match', ['id' => $mid], [], $tok)['roster'], 'id'), 0, 5);
+        if ($n < 5) $post('matches/squad', ['id' => $mid, 'athlete_ids' => $kadro]);
+        if ($score) {
+            $post('matches/result', ['id' => $mid, 'our_score' => $score[0], 'their_score' => $score[1], 'score_detail' => $score[2]]);
+            $pay = []; foreach ($kadro as $i => $aid) $pay[$aid] = [16, 11, 8, 3, 2][$i];
+            $post('matches/points', ['id' => $mid, 'points' => $pay]);
+        }
     }
-    $post('news', ['title' => 'Kış kampı kayıtları başladı', 'body' => "Yarıyıl tatilinde bir haftalık kış kampımız var.\n\nKatılmak isteyen sporcularımızın velileri kulüp yönetimine bilgi versin."]);
-    $post('news', ['title' => 'U12 idman saati değişti', 'body' => 'Cumartesi idmanı bu hafta saat 11:00\'de başlayacak.', 'group_id' => $groups['U12']]);
-    $post('news', ['title' => 'U14 takımımız haftayı galibiyetle kapattı', 'body' => 'Çınar SK karşısında 58-51 kazanan takımımızı kutluyoruz. Emeği geçen sporcularımıza ve hocalarımıza teşekkürler.']);
-    return ['club_code' => $code, 'password' => $password, 'admin' => $adminPhone, 'coach' => '5550000002', 'parent' => '5550000100'];
+    if ($bos('news')) {
+        $post('news', ['title' => 'Kış kampı kayıtları başladı', 'body' => "Yarıyıl tatilinde bir haftalık kış kampımız var.\n\nKatılmak isteyen sporcularımızın velileri kulüp yönetimine bilgi versin."]);
+        if (isset($groups['U12'])) $post('news', ['title' => 'U12 idman saati değişti', 'body' => 'Cumartesi idmanı bu hafta saat 11:00\'de başlayacak.', 'group_id' => $groups['U12']]);
+        $post('news', ['title' => 'U14 takımımız haftayı galibiyetle kapattı', 'body' => 'Çınar SK karşısında 58-51 kazanan takımımızı kutluyoruz. Emeği geçen sporcularımıza ve hocalarımıza teşekkürler.']);
+    }
+    if ($bos('dues_charges')) {
+        if (count($team) > 7 && $bos('dues_exemptions')) $post('exemptions', ['athlete_id' => $team[7]['id'], 'from_period' => date('Y-m', strtotime(date('Y-m-01') . ' -2 months')), 'reason' => 'Burslu']);
+        for ($i = 2; $i >= 0; $i--) {
+            $ay = date('Y-m', strtotime(date('Y-m-01') . " -$i months")); $post('dues/generate', ['period' => $ay]);
+            foreach (r_dues($u, ['period' => $ay])['rows'] as $k => $r) {
+                if ($i === 0 ? $k % 3 === 0 : ($i === 1 && $k % 8 === 3)) continue;
+                $post('dues/pay', ['charge_id' => $r['id'], 'amount' => $k % 5 === 1 && $i === 0 ? $r['amount'] / 2 : $r['amount'], 'method' => $k % 2 ? 'transfer' : 'cash', 'paid_on' => min(date('Y-m-d'), sprintf('%s-%02d', $ay, 2 + $k % 12))]);
+            }
+        }
+    }
+    if ($bos('cash_entries')) foreach ([[2, 'out', 'Salon kirası', 6000], [1, 'out', 'Salon kirası', 6000], [0, 'out', 'Salon kirası', 6000], [1, 'out', 'Malzeme', 2350.5], [0, 'in', 'Sponsor', 5000], [0, 'out', 'Ulaşım', 1200]] as [$i, $d, $t, $a])
+        $post('cash', ['direction' => $d, 'category' => $t, 'amount' => $a, 'method' => 'transfer', 'entry_date' => min(date('Y-m-d'), date('Y-m', strtotime(date('Y-m-01') . " -$i months")) . '-10')]);
+}
+function r_demo_fill(array $u, string $token): array {
+    need_role($u, 'admin');
+    if (q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() !== 'ornek') fail('Örnek veri yalnız örnek kulübe yüklenir.', 403);
+    demo_fill($token);
+    return ['ok' => true];
 }

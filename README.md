@@ -1,6 +1,6 @@
 # Bulut Spor Kulübüm
 
-Spor kulüpleri için yoklama, maç programı, haber ve aidat uygulaması. Birden fazla kulüp aynı sunucuyu kullanır; her kulübün verisi birbirinden ayrıdır.
+Spor kulüpleri için yoklama, maç programı, haber, aidat ve kasa uygulaması. Birden fazla kulüp aynı sunucuyu kullanır; her kulübün verisi birbirinden ayrıdır.
 
 - `app/` Flutter uygulaması (Android). Metinler `app/lib/metinler.dart`, paket adı ve görünen ad `app/kimlik.env` dosyasındadır.
 - `server/` PHP ve MySQL sunucusu. Şema `server/schema/`, testler `server/tests/run.php`.
@@ -8,7 +8,9 @@ Spor kulüpleri için yoklama, maç programı, haber ve aidat uygulaması. Birde
 
 ## Durum
 
-Kulüp kurulumu, üyeler ve roller, sporcu kaydı, yoklama, maç programı (maç kadrosu ve sonuçlarla) ve haberler yazıldı. Aidat ve kasa sırada.
+Yazılanlar: kulüp kurulumu (logo, renkler, branş), üyeler ve roller, sporcu kaydı ve kişisel verilerin silinmesi, takvim, yoklama ve istatistikleri, maç programı (kadro, sonuç, sporcu skorları), haberler, aidat (tahsilat, muafiyet, kardeş indirimi, hatırlatma), kasa ve uygulama içi bildirimler.
+
+Henüz yok: makbuz, telefona anlık bildirim, idman sonrası anket.
 
 ## Sunucuyu deneme (yerel)
 
