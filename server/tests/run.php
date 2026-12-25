@@ -5,7 +5,8 @@ require_once __DIR__ . '/../src/routes.php';
 require_once __DIR__ . '/../src/migrate.php';
 require_once __DIR__ . '/../src/demo.php';
 $yuklemeDizini = sys_get_temp_dir() . '/bsk-test-' . bin2hex(random_bytes(4));
-App::boot(new PDO('sqlite::memory:'), ['timezone' => 'Europe/Istanbul', 'upload_dir' => $yuklemeDizini]);
+// Gerçek MySQL ya da MariaDB üzerinde denemek için boş bir veritabanıyla: BSK_TEST_DSN, BSK_TEST_USER, BSK_TEST_PASS
+App::boot(new PDO(getenv('BSK_TEST_DSN') ?: 'sqlite::memory:', getenv('BSK_TEST_USER') ?: null, getenv('BSK_TEST_PASS') ?: null), ['timezone' => 'Europe/Istanbul', 'upload_dir' => $yuklemeDizini]);
 migrate(App::$pdo);
 
 $pass = 0; $failures = [];
@@ -190,6 +191,92 @@ $hb = handle('GET', 'home', [], [], login('kulup-b', '5550000002'));
 check('hoca özeti yalnız kendi grupları', $hb['stats']['athletes'] === 12 && $hb['stats']['pending_corrections'] === 0);
 $hp = handle('GET', 'home', [], [], $pA);
 check('veli özeti yalnız çocukları', count($hp['children']) === 3 && $hp['stats'] === null && $hp['today'] === []);
+// ---- 10) Maç programı ----
+$cB = login('kulup-b', '5550000002'); $pB = login('kulup-b', '5550000100');
+$gunler = fn(int $n) => date('Y-m-d', strtotime("$n days"));
+$gB10 = (int)$gB[0]['id']; $gB12 = (int)$gB[1]['id']; $gB14 = (int)$gB[2]['id'];
+$mac = fn(int $g, array $ek = []) => $ek + ['group_id' => $g, 'title' => 'Lig maçı', 'opponent' => 'Rakip SK', 'is_home' => 0, 'place' => 'Salon', 'match_date' => $gunler(0), 'start_time' => '12:00'];
+$yak = handle('GET', 'matches', [], [], $B)['rows']; $gec = handle('GET', 'matches', ['scope' => 'past'], [], $B)['rows'];
+check('yaklaşan ve geçmiş maçlar ayrılır', count($yak) === 3 && count($gec) === 2 && $yak[0]['match_date'] < $yak[1]['match_date'] && $gec[0]['match_date'] > $gec[1]['match_date']);
+check('hoca yalnız kendi gruplarının maçını görür', array_unique(array_column(handle('GET', 'matches', [], [], $cB)['rows'], 'group_name')) == ['U12', 'U10']);
+check('hoca yetkisiz gruba maç açamaz', call('POST', 'matches', [], $mac($gB14), $cB)[0] === 403);
+$m1 = call('POST', 'matches', [], $mac($gB10), $cB);
+check('hoca kendi grubuna maç açar', $m1[0] === 200); $mid = $m1[1]['id'];
+check('rakipsiz maç reddedilir', call('POST', 'matches', [], $mac($gB10, ['opponent' => ' ']), $B)[0] === 400);
+check('geçersiz tarih ve saat reddedilir', call('POST', 'matches', [], $mac($gB10, ['match_date' => '2026-02-31']), $B)[0] === 400 && call('POST', 'matches', [], $mac($gB10, ['start_time' => '25:00']), $B)[0] === 400);
+$det = handle('GET', 'match', ['id' => $mid], [], $cB); $kadroIds = array_column($det['roster'], 'id');
+check('maç ayrıntısında grubun sporcuları gelir', count($kadroIds) === 6 && !array_key_exists('photo_path', $det['roster'][0]) && (int)$det['match']['is_home'] === 0);
+check('kadro kaydedilir', handle('POST', 'matches/squad', [], ['id' => $mid, 'athlete_ids' => array_slice($kadroIds, 0, 4)], $cB)['squad_count'] === 4);
+check('kadro yeniden kaydedilince yinelenmez', handle('POST', 'matches/squad', [], ['id' => $mid, 'athlete_ids' => array_slice($kadroIds, 0, 3)], $cB)['squad_count'] === 3 && (int)handle('GET', 'match', ['id' => $mid], [], $cB)['match']['squad_count'] === 3);
+$b14 = (int)handle('GET', 'athletes', ['group_id' => $gB14], [], $B)['rows'][0]['id'];
+check('başka grubun sporcusu kadroya giremez', call('POST', 'matches/squad', [], ['id' => $mid, 'athlete_ids' => [$b14]], $B)[0] === 400);
+check('kadrolu maçın grubu değişmez', call('POST', 'matches', [], $mac($gB12, ['id' => $mid]), $B)[0] === 400);
+check('tek taraflı skor reddedilir', call('POST', 'matches/result', [], ['id' => $mid, 'our_score' => 5, 'their_score' => ''], $cB)[0] === 400);
+check('sayı olmayan skor reddedilir', call('POST', 'matches/result', [], ['id' => $mid, 'our_score' => '-1', 'their_score' => '3'], $cB)[0] === 400);
+check('tarihi gelmemiş maça skor girilmez', call('POST', 'matches/result', [], ['id' => $yak[0]['id'], 'our_score' => 1, 'their_score' => 0], $B)[0] === 400);
+check('skor kaydedilir (sıfır dahil)', call('POST', 'matches/result', [], ['id' => $mid, 'our_score' => '20', 'their_score' => '0'], $cB)[0] === 200
+    && (fn($m) => $m['status'] === 'played' && (int)$m['our_score'] === 20 && $m['their_score'] !== null && (int)$m['their_score'] === 0)(handle('GET', 'match', ['id' => $mid], [], $cB)['match']));
+check('oynanmış maç iptal edilemez', call('POST', 'matches/cancel', [], ['id' => $mid], $B)[0] === 400);
+check('boş sonuç maçı planlandıya döndürür', call('POST', 'matches/result', [], ['id' => $mid], $cB)[0] === 200 && handle('GET', 'match', ['id' => $mid], [], $cB)['match']['status'] === 'scheduled');
+check('iptal ve geri alma', call('POST', 'matches/cancel', [], ['id' => $mid], $cB)[0] === 200 && call('POST', 'matches/result', [], ['id' => $mid, 'our_score' => 2, 'their_score' => 1], $cB)[0] === 400
+    && call('POST', 'matches/cancel', [], ['id' => $mid, 'cancelled' => false], $cB)[0] === 200 && handle('GET', 'match', ['id' => $mid], [], $cB)['match']['status'] === 'scheduled');
+check('hoca maç silemez', call('POST', 'matches/delete', [], ['id' => $mid], $cB)[0] === 403);
+// Veli: yalnız çocuğunun grubu, kadroda yalnız kendi çocuğunun adı
+$velininGruplari = array_unique(array_map('intval', array_column(handle('GET', 'athletes', [], [], $pB)['rows'], 'group_id')));
+$veliMac = array_merge(handle('GET', 'matches', [], [], $pB)['rows'], handle('GET', 'matches', ['scope' => 'past'], [], $pB)['rows']);
+check('veli yalnız çocuğunun grubunun maçını görür', $veliMac && !array_diff(array_map('intval', array_column($veliMac, 'group_id')), $velininGruplari));
+$disGrup = array_values(array_diff([$gB10, $gB12, $gB14], $velininGruplari))[0];
+$disMac = handle('POST', 'matches', [], $mac($disGrup, ['match_date' => $gunler(2)]), $B)['id'];
+check('veli başka grubun maçını açamaz', call('GET', 'match', ['id' => $disMac], [], $pB)[0] === 404);
+$veliDet = handle('GET', 'match', ['id' => $veliMac[0]['id']], [], $pB);
+check('veli kadro adlarını almaz', $veliDet['roster'] === [] && array_key_exists('my_children', $veliDet['match']));
+foreach (['matches' => $mac($velininGruplari[0]), 'matches/squad' => ['id' => $mid, 'athlete_ids' => []], 'matches/result' => ['id' => $mid], 'matches/cancel' => ['id' => $mid], 'matches/delete' => ['id' => $mid], 'news' => ['title' => 'x', 'group_id' => $velininGruplari[0]]] as $r => $b)
+    check("veli yazamaz: $r", call('POST', $r, [], $b, $pB)[0] === 403);
+// Kulüpler arası yalıtım
+foreach (['GET match' => ['id' => $mid], 'POST matches' => $mac($gidA), 'POST matches/result' => ['id' => $mid, 'our_score' => 1, 'their_score' => 0], 'POST matches/squad' => ['id' => $mid, 'athlete_ids' => []], 'POST matches/cancel' => ['id' => $mid], 'POST matches/delete' => ['id' => $mid]] as $k => $b) {
+    [$m, $r] = explode(' ', $k); if ($r === 'matches') $b = $mac($gB10);
+    check("A yöneticisi B maçına ulaşamaz: $k", $denied(call($m, $r, $m === 'GET' ? $b : [], $m === 'POST' ? $b : [], $A)));
+}
+check('B maçına A sporcusu yazılamaz', $denied(call('POST', 'matches/squad', [], ['id' => $mid, 'athlete_ids' => [$aidA]], $B)));
+check('VT: B maçı A grubuna açılamaz', $fkBlocked('INSERT INTO club_matches(club_id,group_id,match_date,start_time,created_by,created_at) VALUES(?,?,?,?,?,?)', [$clubB, $gidA, '2030-01-01', '10:00', (int)$usersB[0]['id'], now()]));
+check('VT: B kadrosuna A sporcusu bağlanamaz', $fkBlocked('INSERT INTO match_squad(club_id,match_id,athlete_id) VALUES(?,?,?)', [$clubB, $mid, $aidA]));
+check('yönetici kadrolu maçı siler', call('POST', 'matches/delete', [], ['id' => $mid], $B)[0] === 200 && call('GET', 'match', ['id' => $mid], [], $B)[0] === 404);
+// Branşa göre: bireysel branşta ad zorunlu, skor yerine sonuç metni; voleybolda set skoru
+$gY = handle('POST', 'groups', [], ['name' => 'Performans'], $Y)['id'];
+check('yüzmede yarış adı zorunlu', call('POST', 'matches', [], ['group_id' => $gY, 'match_date' => $gunler(0), 'start_time' => '09:00'], $Y)[0] === 400);
+$yaris = handle('POST', 'matches', [], ['group_id' => $gY, 'title' => 'İl Şampiyonası', 'match_date' => $gunler(0), 'start_time' => '09:00'], $Y)['id'];
+check('yüzmede sonuç metni yeter', call('POST', 'matches/result', [], ['id' => $yaris, 'result_note' => '2 altın, 1 gümüş'], $Y)[0] === 200 && handle('GET', 'home', [], [], $Y)['last_match']['result_note'] === '2 altın, 1 gümüş');
+create_club('kulup-v', 'Voleybol Kulübü', 'V Yönetici', '5551112255', 'sifre12345', 'volleyball'); $V = login('kulup-v', '5551112255', 'sifre12345');
+$gV = handle('POST', 'groups', [], ['name' => 'Yıldızlar'], $V)['id']; $mV = handle('POST', 'matches', [], $mac($gV), $V)['id'];
+check('voleybolda set skoru denetlenir', call('POST', 'matches/result', [], ['id' => $mV, 'our_score' => 25, 'their_score' => 20], $V)[0] === 400 && call('POST', 'matches/result', [], ['id' => $mV, 'our_score' => 3, 'their_score' => 1, 'score_detail' => '25-20, 22-25, 25-18, 25-19'], $V)[0] === 200);
+
+// ---- 11) Haberler ----
+check('yönetici bütün haberleri yeniden eskiye görür', array_column(handle('GET', 'news', [], [], $B)['rows'], 'title')[0] === 'U14 takımımız haftayı galibiyetle kapattı' && count(handle('GET', 'news', [], [], $B)['rows']) === 3);
+check('hoca kulüp geneli haber ekleyemez', call('POST', 'news', [], ['title' => 'x'], $cB)[0] === 403);
+check('hoca yetkisiz gruba haber ekleyemez', call('POST', 'news', [], ['title' => 'x', 'group_id' => $gB14], $cB)[0] === 403);
+check('başlıksız haber reddedilir', call('POST', 'news', [], ['body' => 'x'], $B)[0] === 400);
+$h1 = handle('POST', 'news', [], ['title' => 'Dış grup', 'group_id' => $disGrup, 'image_base64' => $png], $B)['id'];
+$h2 = handle('POST', 'news', [], ['title' => 'Herkese', 'image_base64' => $png], $B)['id'];
+$veliHaber = array_column(handle('GET', 'news', [], [], $pB)['rows'], 'id');
+check('veli genel haberi görür, başka grubunkini görmez', in_array($h2, $veliHaber) && !in_array($h1, $veliHaber));
+check('veli haber fotoğrafı yetkisi', call('GET', 'news-photo', ['id' => $h2], [], $pB)[0] === 200 && call('GET', 'news-photo', ['id' => $h1], [], $pB)[0] === 404);
+$hf = handle('GET', 'news-photo', ['id' => $h2], [], $B)['__file'];
+check('haber fotoğrafı büyük boyda saklanır', getimagesize($hf)[0] === 1200);
+check('hoca başkasının haberini değiştiremez', call('POST', 'news', [], ['id' => $h2, 'title' => 'y', 'group_id' => $gB10], $cB)[0] === 403 && call('POST', 'news/delete', [], ['id' => $h2], $cB)[0] === 403);
+$h3 = handle('POST', 'news', [], ['title' => 'Hocadan', 'group_id' => $gB10], $cB)['id'];
+check('hoca kendi haberini düzenler ve siler', call('POST', 'news', [], ['id' => $h3, 'title' => 'Yeni', 'group_id' => $gB10], $cB)[0] === 200 && call('POST', 'news/delete', [], ['id' => $h3], $cB)[0] === 200);
+check('A kulübü B haberine ulaşamaz', $denied(call('GET', 'news-photo', ['id' => $h2], [], $A)) && $denied(call('POST', 'news', [], ['id' => $h2, 'title' => 'x'], $A)) && $denied(call('POST', 'news/delete', [], ['id' => $h2], $A)) && !in_array($h2, array_column(handle('GET', 'news', [], [], $A)['rows'], 'id')));
+check('B haberi A grubuna yazılamaz', $denied(call('POST', 'news', [], ['title' => 'x', 'group_id' => $gidA], $B)));
+check('VT: B haberi A grubuna bağlanamaz', $fkBlocked('INSERT INTO news(club_id,group_id,title,body,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?)', [$clubB, $gidA, 'x', '', (int)$usersB[0]['id'], now(), now()]));
+check('düzenlemede fotoğraf korunur', call('POST', 'news', [], ['id' => $h2, 'title' => 'Herkese 2'], $B)[0] === 200 && is_file($hf));
+check('fotoğraf kaldırılınca dosya silinir', call('POST', 'news', [], ['id' => $h2, 'title' => 'Herkese 2', 'remove_photo' => true], $B)[0] === 200 && !is_file($hf));
+check('haber silinince fotoğrafı da silinir', (function () use ($h1, $B) { $f = handle('GET', 'news-photo', ['id' => $h1], [], $B)['__file']; handle('POST', 'news/delete', [], ['id' => $h1], $B); return !is_file($f); })());
+$son = array_column(handle('GET', 'news', [], [], $B)['rows'], 'id');
+check('eski haberler sayfalanır', array_column(handle('GET', 'news', ['before_id' => $son[0]], [], $B)['rows'], 'id') === array_slice($son, 1));
+$ev = handle('GET', 'home', [], [], $B);
+check('ana sayfada sıradaki maç, son sonuç ve haberler', $ev['next_match']['status'] === 'scheduled' && (int)$ev['last_match']['our_score'] === 58 && count($ev['news']) === 3);
+check('veli ana sayfası yalnız kendi gruplarından', in_array((int)handle('GET', 'home', [], [], $pB)['next_match']['group_id'], $velininGruplari, true));
+
 array_map('unlink', glob($yuklemeDizini . '/*/*.jpg')); array_map('rmdir', glob($yuklemeDizini . '/*')); @rmdir($yuklemeDizini);
 
 echo "Geçen: $pass\n";

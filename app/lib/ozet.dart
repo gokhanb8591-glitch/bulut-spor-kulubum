@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'haberler.dart';
 import 'kadro.dart';
+import 'maclar.dart';
 import 'metinler.dart';
 import 'tema.dart';
 import 'yoklama.dart';
 
 /// Ana sayfa: kulüp özeti, bugünkü idmanlar; veli için çocukları.
 class OzetSayfasi extends StatefulWidget {
-  const OzetSayfasi({super.key, required this.api, required this.ben, required this.kulup, required this.sekmeAc});
+  const OzetSayfasi({super.key, required this.api, required this.ben, required this.kulup});
   final Api api;
   final Json ben;
   final Json kulup;
-  final void Function(int) sekmeAc;
   @override
   State<OzetSayfasi> createState() => _OzetSayfasiState();
 }
@@ -120,6 +121,12 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     final bugun = jsonSatirlar(_veri['today']);
     final cocuklar = jsonSatirlar(_veri['children']);
     final bekleyen = int.tryParse('${ist['pending_corrections']}') ?? 0;
+    final kulupAdi = '${widget.kulup['name']}';
+    final siradaki = jsonHarita(_veri['next_match']);
+    final sonuncu = jsonHarita(_veri['last_match']);
+    final haberler = jsonSatirlar(_veri['news']);
+    void macAc(Json m) => _git(MacDetaySayfasi(api: api, macId: '${m['id']}', rol: rol, kulupAdi: kulupAdi));
+    void programAc() => _git(MaclarSayfasi(api: api, rol: rol, kulupAdi: kulupAdi));
     final ad = '${widget.ben['full_name']}'.split(' ').first;
     return Column(children: [
       UstBolum(
@@ -174,6 +181,10 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
                   ]),
                 ),
               ),
+            if (siradaki.isNotEmpty) ...[
+              Baslik('${M.siradaki} ${api.bransMetni('event_label', M.mac).toLowerCase()}', tumu: programAc),
+              BuyukMacKarti(api: api, mac: siradaki, kulupAdi: kulupAdi, onTap: () => macAc(siradaki)),
+            ],
             if (!veli) ...[
               const Baslik(M.bugunkuIdmanlar),
               if (!_mesgul && bugun.isEmpty) const Kart(child: Text(M.bugunIdmanYok, style: TextStyle(color: Renk.gri))),
@@ -183,6 +194,18 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
               const Baslik(M.cocuklarim),
               if (!_mesgul && cocuklar.isEmpty) const Kart(child: Text(M.kayitYok, style: TextStyle(color: Renk.gri))),
               for (final s in cocuklar) _cocuk(s),
+            ],
+            if (sonuncu.isNotEmpty) ...[
+              const Baslik(M.sonSonuc),
+              MacSatiri(api: api, mac: sonuncu, onTap: () => macAc(sonuncu)),
+            ],
+            if (haberler.isNotEmpty) ...[
+              Baslik(M.haberler, tumu: () => _git(HaberlerSayfasi(api: api, rol: rol))),
+              for (final (i, h) in haberler.indexed)
+                if (i == 0)
+                  BuyukHaberKarti(api: api, haber: h, onTap: () => _git(HaberDetaySayfasi(api: api, haber: h, rol: rol)))
+                else
+                  HaberSatiri(api: api, haber: h, onTap: () => _git(HaberDetaySayfasi(api: api, haber: h, rol: rol))),
             ],
           ]),
         ),

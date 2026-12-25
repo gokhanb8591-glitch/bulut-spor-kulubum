@@ -93,7 +93,7 @@ function need_group(array $u, int $groupId): void {
 }
 /** Kulübe ait tek satır; başka kulübün kimliği verilirse "bulunamadı" döner. */
 function club_row(array $u, string $table, int $id): array {
-    static $tables = ['users', 'club_groups', 'venues', 'schedules', 'athletes', 'trainings', 'attendance_corrections'];
+    static $tables = ['users', 'club_groups', 'venues', 'schedules', 'athletes', 'trainings', 'attendance_corrections', 'club_matches', 'news'];
     if (!in_array($table, $tables, true)) throw new LogicException('tablo');
     $r = q("SELECT * FROM $table WHERE club_id=? AND id=?", [$u['club_id'], $id])->fetch();
     if (!$r) fail(Msg::NOT_FOUND, 404);
@@ -131,7 +131,7 @@ function temp_password(): string { return substr(strtr(base64_encode(random_byte
 
 function upload_dir(): string { return rtrim((string)(App::$config['upload_dir'] ?? (dirname(__DIR__) . '/uploads')), '/'); }
 /** base64 görseli doğrular, küçültür, EXIF bilgisini atar ve kulübün klasörüne JPEG olarak yazar. Göreli yolu döner. */
-function store_photo(int $clubId, string $base64): string {
+function store_photo(int $clubId, string $base64, int $maxSide = 640): string {
     $raw = base64_decode(preg_replace('/^data:image\/\w+;base64,/', '', $base64) ?? '', true);
     if ($raw === false || strlen($raw) < 100) fail('Fotoğraf okunamadı.');
     if (strlen($raw) > 4 * 1024 * 1024) fail('Fotoğraf en fazla 4 MB olabilir.');
@@ -141,7 +141,7 @@ function store_photo(int $clubId, string $base64): string {
     if (function_exists('imagecreatefromstring')) {
         $src = @imagecreatefromstring($raw);
         if (!$src) fail('Fotoğraf okunamadı.');
-        $w = imagesx($src); $h = imagesy($src); $k = min(1, 640 / max($w, $h));
+        $w = imagesx($src); $h = imagesy($src); $k = min(1, $maxSide / max($w, $h));
         $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k));
         $dst = imagecreatetruecolor($nw, $nh);
         imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
@@ -155,6 +155,12 @@ function store_photo(int $clubId, string $base64): string {
     $rel = $clubId . '/' . bin2hex(random_bytes(16)) . '.jpg';
     if (@file_put_contents(upload_dir() . '/' . $rel, $raw, LOCK_EX) === false) fail('Fotoğraf kaydedilemedi.', 500);
     return $rel;
+}
+/** Fotoğraf değişince değişen kısa işaret; uygulama önbelleği bununla yenilenir. */
+function photo_version(?string $rel): ?string { return $rel ? substr(md5($rel), 0, 8) : null; }
+function photo_response(array $u, string $rel): array {
+    if ($rel === '' || !str_starts_with($rel, $u['club_id'] . '/') || !is_file(upload_dir() . '/' . $rel)) fail(Msg::NOT_FOUND, 404);
+    return ['__file' => upload_dir() . '/' . $rel, '__type' => 'image/jpeg'];
 }
 function delete_photo(?string $rel): void {
     if ($rel && preg_match('#^\d+/[a-f0-9]{32}\.jpg$#', $rel)) @unlink(upload_dir() . '/' . $rel);

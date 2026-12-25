@@ -59,6 +59,11 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - working-directory: app
         run: flutter test
+      - name: Sabit deneme imzası
+        run: |
+          # Sabit anahtar olmazsa her derleme ayrı imzalanır ve yeni sürüm eskisinin üzerine kurulamaz
+          mkdir -p ~/.android
+          cp app/deneme-imza/deneme.keystore ~/.android/debug.keystore
       - name: APK derle
         working-directory: app
         run: flutter build apk --release --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"

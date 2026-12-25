@@ -180,15 +180,7 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
   }
 
   Future<void> _foto() async {
-    final kaynak = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera), title: const Text(M.kameradan), onTap: () => Navigator.pop(c, ImageSource.camera)),
-          ListTile(leading: const Icon(Icons.photo_library), title: const Text(M.galeriden), onTap: () => Navigator.pop(c, ImageSource.gallery)),
-        ]),
-      ),
-    );
+    final kaynak = await fotoKaynagiSec(context);
     if (kaynak == null || !mounted) return;
     setState(() => _mesgul = true);
     try {

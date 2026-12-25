@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
 import 'metinler.dart';
 
-enum AlanTuru { metin, sayi, sifre, tarih, saat, secim, cokluSecim, anahtar }
+enum AlanTuru { metin, uzunMetin, sayi, sifre, tarih, saat, secim, cokluSecim, anahtar }
 
 class Alan {
   final String ad;
@@ -22,6 +23,19 @@ String tarihGoster(dynamic v) {
 
 void bilgiGoster(BuildContext context, String mesaj) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mesaj)));
+}
+
+/// Fotoğrafın kameradan mı galeriden mi alınacağını sorar.
+Future<ImageSource?> fotoKaynagiSec(BuildContext context) {
+  return showModalBottomSheet<ImageSource>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.photo_camera), title: const Text(M.kameradan), onTap: () => Navigator.pop(c, ImageSource.camera)),
+        ListTile(leading: const Icon(Icons.photo_library), title: const Text(M.galeriden), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+      ]),
+    ),
+  );
 }
 
 Future<bool> onayIste(BuildContext context, String soru, {String evet = M.evet}) async {
@@ -112,13 +126,20 @@ class _FormSayfasiState extends State<FormSayfasi> {
   Widget _alan(Alan a) {
     switch (a.tur) {
       case AlanTuru.metin:
+      case AlanTuru.uzunMetin:
       case AlanTuru.sayi:
       case AlanTuru.sifre:
         return TextFormField(
           initialValue: _d[a.ad] == null ? '' : '${_d[a.ad]}',
           obscureText: a.tur == AlanTuru.sifre,
-          keyboardType: a.tur == AlanTuru.sayi ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-          decoration: InputDecoration(labelText: a.etiket),
+          keyboardType: switch (a.tur) {
+            AlanTuru.sayi => const TextInputType.numberWithOptions(decimal: true),
+            AlanTuru.uzunMetin => TextInputType.multiline,
+            _ => TextInputType.text,
+          },
+          minLines: a.tur == AlanTuru.uzunMetin ? 3 : 1,
+          maxLines: a.tur == AlanTuru.uzunMetin ? 8 : 1,
+          decoration: InputDecoration(labelText: a.etiket, alignLabelWithHint: true),
           onChanged: (v) => _d[a.ad] = v.trim(),
         );
       case AlanTuru.tarih:

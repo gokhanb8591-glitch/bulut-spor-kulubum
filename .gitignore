@@ -10,3 +10,4 @@ app/pubspec.lock
 *.keystore
 server/uploads/
 server/.kurulu-sema
+!app/deneme-imza/deneme.keystore

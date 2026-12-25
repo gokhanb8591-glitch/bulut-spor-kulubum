@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'metinler.dart';
 
 class Renk {
   static const lacivert = Color(0xFF121F3C);
@@ -130,6 +131,50 @@ class BransDeseni extends CustomPainter {
   bool shouldRepaint(BransDeseni eski) => eski.brans != brans;
 }
 
+/// Branşın simgesi: kartların köşesinde büyük ve soluk, listelerde küçük kullanılır.
+IconData bransSimgesi(String brans) => switch (brans) {
+      'football' => Icons.sports_soccer,
+      'basketball' => Icons.sports_basketball,
+      'volleyball' => Icons.sports_volleyball,
+      'swimming' => Icons.pool,
+      'tennis' => Icons.sports_tennis,
+      _ => Icons.emoji_events,
+    };
+
+/// Renk geçişli zemin ve köşesinde büyük branş simgesi.
+class BransZemini extends StatelessWidget {
+  const BransZemini({super.key, required this.brans, required this.child, this.renkler = const [Color(0xFF1C93D2), Color(0xFF14508F), Renk.lacivert], this.simgeBoyutu = 190});
+  final String brans;
+  final Widget child;
+  final List<Color> renkler;
+  final double simgeBoyutu;
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: renkler)),
+      child: Stack(children: [
+        Positioned(right: -simgeBoyutu * 0.24, bottom: -simgeBoyutu * 0.28, child: Icon(bransSimgesi(brans), size: simgeBoyutu, color: const Color(0x24FFFFFF))),
+        child,
+      ]),
+    );
+  }
+}
+
+/// Üst bölümdeki büyük sayfa başlığı; sayfa başka bir sayfanın üstünde açıldıysa geri düğmesi gösterir.
+class SayfaBasligi extends StatelessWidget {
+  const SayfaBasligi(this.metin, {super.key, this.dugme});
+  final String metin;
+  final Widget? dugme;
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      if (Navigator.canPop(context)) IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.geri),
+      Expanded(child: Text(metin, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800))),
+      if (dugme != null) dugme!,
+    ]);
+  }
+}
+
 String basHarfler(String ad) {
   final p = ad.trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
   if (p.isEmpty) return '?';
@@ -171,13 +216,22 @@ class Avatar extends StatelessWidget {
   }
 }
 
-/// Bölüm başlığı.
+/// Bölüm başlığı; istenirse sağında "tümünü gör" bağlantısı.
 class Baslik extends StatelessWidget {
-  const Baslik(this.metin, {super.key});
+  const Baslik(this.metin, {super.key, this.tumu});
   final String metin;
+  final VoidCallback? tumu;
   @override
   Widget build(BuildContext context) {
-    return Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: Text(metin, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Renk.lacivert)));
+    final yazi = Text(metin, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Renk.lacivert));
+    if (tumu == null) return Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: yazi);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
+      child: Row(children: [
+        Expanded(child: yazi),
+        TextButton(onPressed: tumu, child: const Text(M.tumu, style: TextStyle(fontWeight: FontWeight.w700))),
+      ]),
+    );
   }
 }
 
@@ -198,6 +252,24 @@ class SayiKutusu extends StatelessWidget {
           Text(etiket, style: const TextStyle(color: Renk.acikMavi, fontSize: 12)),
         ]),
       ),
+    );
+  }
+}
+
+/// Liste boşken gösterilen büyük simge ve açıklama.
+class BosDurum extends StatelessWidget {
+  const BosDurum({super.key, required this.simge, required this.metin});
+  final IconData simge;
+  final String metin;
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 56, horizontal: 24),
+      child: Column(children: [
+        Icon(simge, size: 88, color: const Color(0xFFB9CDE3)),
+        const SizedBox(height: 14),
+        Text(metin, textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri, fontSize: 16, fontWeight: FontWeight.w600)),
+      ]),
     );
   }
 }

@@ -37,10 +37,12 @@ class Api {
 
   /// Fotoğraflar yalnız oturum anahtarıyla indirilebilir.
   Map<String, String> get yetkiBasliklari => {if (_anahtar != null) 'Authorization': 'Bearer $_anahtar'};
-  String fotoAdresi(dynamic sporcuId, dynamic surum) {
+  String fotoAdresi(dynamic sporcuId, dynamic surum) => _gorselAdresi('athlete-photo', sporcuId, surum);
+  String haberFotoAdresi(dynamic haberId, dynamic surum) => _gorselAdresi('news-photo', haberId, surum);
+  String _gorselAdresi(String yol, dynamic id, dynamic surum) {
     final taban = Uri.tryParse(sunucu);
     if (taban == null) return '';
-    return taban.replace(queryParameters: {'r': 'athlete-photo', 'id': '$sporcuId', 'v': '$surum'}).toString();
+    return taban.replace(queryParameters: {'r': yol, 'id': '$id', 'v': '$surum'}).toString();
   }
 
   Future<void> yukle() async {

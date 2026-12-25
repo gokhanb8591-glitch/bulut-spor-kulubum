@@ -6,7 +6,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'ayarlar.dart';
 import 'form.dart';
+import 'haberler.dart';
 import 'kadro.dart';
+import 'maclar.dart';
 import 'metinler.dart';
 import 'ozet.dart';
 import 'tema.dart';
@@ -221,15 +223,19 @@ class _KabukState extends State<Kabuk> {
     final yonetici = rol == 'admin';
     final saha = yonetici || rol == 'coach';
     final sayfalar = <Widget>[
-      OzetSayfasi(api: api, ben: _ben, kulup: _kulup, sekmeAc: (i) => setState(() => _sekme = i)),
+      OzetSayfasi(api: api, ben: _ben, kulup: _kulup),
       if (saha) IdmanlarSayfasi(api: api, yonetici: yonetici),
       if (saha) KadroSayfasi(api: api, yonetici: yonetici),
+      MaclarSayfasi(api: api, rol: rol, kulupAdi: '${_kulup['name']}'),
+      if (!saha) HaberlerSayfasi(api: api, rol: rol),
       DahaSayfasi(api: api, ben: _ben, kulup: _kulup, yenile: _yukle),
     ];
     final hedefler = <NavigationDestination>[
       const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: M.anaSayfa),
       if (saha) const NavigationDestination(icon: Icon(Icons.fact_check_outlined), selectedIcon: Icon(Icons.fact_check), label: M.yoklamaKisa),
       if (saha) NavigationDestination(icon: const Icon(Icons.groups_outlined), selectedIcon: const Icon(Icons.groups), label: api.bransMetni('roster_label', M.kadro)),
+      NavigationDestination(icon: Icon(bransSimgesi('${api.brans['key']}')), label: api.bransMetni('events_label', M.maclar)),
+      if (!saha) const NavigationDestination(icon: Icon(Icons.newspaper_outlined), selectedIcon: Icon(Icons.newspaper), label: M.haberler),
       const NavigationDestination(icon: Icon(Icons.menu), label: M.daha),
     ];
     final secili = _sekme < sayfalar.length ? _sekme : 0;
@@ -293,6 +299,7 @@ class DahaSayfasi extends StatelessWidget {
       ),
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+          if (yonetici || rol == 'coach') ...[const SizedBox(height: 14), _satir(Icons.newspaper, M.haberler, () => _ac(context, HaberlerSayfasi(api: api, rol: rol)))],
           if (yonetici) ...[
             const Baslik(M.yonetim),
             _satir(Icons.rule, M.duzeltmeler, () => _ac(context, DuzeltmelerSayfasi(api: api))),

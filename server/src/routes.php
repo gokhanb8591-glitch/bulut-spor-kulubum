@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/core.php';
+require_once __DIR__ . '/matches.php';
 
 const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
 
@@ -40,6 +41,17 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST athletes/photo' => r_athlete_photo_save($u, $body),
         'GET athlete-photo' => r_athlete_photo($u, $query),
         'GET home' => r_home($u),
+        'GET matches' => r_matches($u, $query),
+        'POST matches' => r_match_save($u, $body),
+        'GET match' => r_match($u, $query),
+        'POST matches/result' => r_match_result($u, $body),
+        'POST matches/squad' => r_match_squad($u, $body),
+        'POST matches/cancel' => r_match_cancel($u, $body),
+        'POST matches/delete' => r_match_delete($u, $body),
+        'GET news' => r_news($u, $query),
+        'POST news' => r_news_save($u, $body),
+        'POST news/delete' => r_news_delete($u, $body),
+        'GET news-photo' => r_news_photo($u, $query),
         default => fail('Bilinmeyen istek.', 404),
     };
 }
@@ -222,7 +234,7 @@ function r_athletes(array $u, array $qy): array {
     if (($qy['active'] ?? '') !== '') { $sql .= ' AND a.is_active=?'; $args[] = (int)$qy['active']; }
     $rows = q($sql . ' ORDER BY a.full_name', $args)->fetchAll();
     foreach ($rows as &$r) {
-        $r['photo_v'] = $r['photo_path'] ? substr(md5((string)$r['photo_path']), 0, 8) : null; unset($r['photo_path']);
+        $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']);
         $r['attendance_rate'] = (int)$r['att_total'] > 0 ? (int)round(100 * (int)$r['att_came'] / (int)$r['att_total']) : null;
         unset($r['att_total'], $r['att_came']);
         if ($u['role'] === 'coach') { $r['guardian_phone'] = ''; }
@@ -340,7 +352,7 @@ function r_attendance(array $u, array $qy): array {
                LEFT JOIN attendance at ON at.club_id=a.club_id AND at.athlete_id=a.id AND at.training_id=?
                WHERE a.club_id=? AND ((a.group_id=? AND a.is_active=1) OR at.status IS NOT NULL) ORDER BY a.full_name',
               [$t['id'], $u['club_id'], $t['group_id']])->fetchAll();
-    foreach ($rows as &$r) { $r['photo_v'] = $r['photo_path'] ? substr(md5((string)$r['photo_path']), 0, 8) : null; unset($r['photo_path']); }
+    foreach ($rows as &$r) { $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']); }
     $t['group_name'] = (string)q('SELECT name FROM club_groups WHERE club_id=? AND id=?', [$u['club_id'], $t['group_id']])->fetchColumn();
     return ['training' => $t, 'rows' => $rows];
 }
@@ -460,20 +472,21 @@ function r_athlete_photo_save(array $u, array $b): array {
     q('UPDATE athletes SET photo_path=? WHERE club_id=? AND id=?', [$rel, $u['club_id'], $a['id']]);
     delete_photo($a['photo_path']);
     audit($u, 'athlete.photo', 'athlete', (int)$a['id']);
-    return ['photo_v' => substr(md5($rel), 0, 8)];
+    return ['photo_v' => photo_version($rel)];
 }
 /** Fotoğraf dosyası yalnız oturum açmış ve yetkili kullanıcıya verilir; herkese açık adresi yoktur. */
 function r_athlete_photo(array $u, array $qy): array {
     $a = athlete_for($u, (int)($qy['id'] ?? 0));
-    $rel = (string)$a['photo_path'];
-    if ($rel === '' || !str_starts_with($rel, $u['club_id'] . '/') || !is_file(upload_dir() . '/' . $rel)) fail(Msg::NOT_FOUND, 404);
-    return ['__file' => upload_dir() . '/' . $rel, '__type' => 'image/jpeg'];
+    return photo_response($u, (string)$a['photo_path']);
 }
 function r_home(array $u): array {
-    $out = ['today' => [], 'stats' => null, 'children' => []];
+    $today = date('Y-m-d');
+    $out = ['today' => [], 'stats' => null, 'children' => [],
+        'next_match' => match_rows($u, "m.status='scheduled' AND m.match_date>=?", [$today], 'm.match_date,m.start_time,m.id', 1)[0] ?? null,
+        'last_match' => match_rows($u, "m.status='played'", [], 'm.match_date DESC,m.start_time DESC,m.id DESC', 1)[0] ?? null,
+        'news' => news_rows($u, '1=1', [], 3)];
     if ($u['role'] === 'parent') { $out['children'] = r_athletes($u, [])['rows']; return $out; }
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
-    $today = date('Y-m-d');
     $out['today'] = r_trainings($u, ['date_from' => $today, 'date_to' => $today])['rows'];
     $args = [$u['club_id'], date('Y-m-01'), $today];
     $rate = q("SELECT COUNT(*) total, SUM(CASE WHEN x.status IN ('present','late') THEN 1 ELSE 0 END) came FROM attendance x

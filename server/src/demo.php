@@ -37,5 +37,21 @@ function seed_demo(string $code = 'ornek', string $adminPhone = '5550000001', st
         $post('attendance/complete', ['training_id' => $t['id']]);
         if ($k % 2 === 0) $post('attendance/approve', ['training_id' => $t['id']]);
     }
+    // Maçlar ve haberler
+    $gun = fn(int $n) => date('Y-m-d', strtotime(($n >= 0 ? '+' : '') . $n . ' days'));
+    foreach ([
+        ['U12', 'Lig maçı', 'Mavi Yıldız SK', 1, 'Merkez Salon', 3, '14:00', null],
+        ['U14', 'Hazırlık maçı', 'Kuzey Gençlik', 0, 'Kuzey Spor Salonu', 6, '16:30', null],
+        ['U10', 'Şenlik', 'Güneş Spor', 1, 'Açık Saha', 10, '11:00', null],
+        ['U14', 'Lig maçı', 'Çınar SK', 1, 'Merkez Salon', -4, '15:00', [58, 51, '14-12, 16-10, 13-15, 15-14']],
+        ['U12', 'Lig maçı', 'Deniz Yıldızı', 0, 'Sahil Salonu', -9, '13:00', [40, 44, '']],
+    ] as [$g, $title, $opp, $home, $place, $n, $time, $score]) {
+        $mid = $post('matches', ['group_id' => $groups[$g], 'title' => $title, 'opponent' => $opp, 'is_home' => $home, 'place' => $place, 'match_date' => $gun($n), 'start_time' => $time])['id'];
+        if ($n < 5) $post('matches/squad', ['id' => $mid, 'athlete_ids' => array_slice(array_column(handle('GET', 'match', ['id' => $mid], [], $tok)['roster'], 'id'), 0, 5)]);
+        if ($score) $post('matches/result', ['id' => $mid, 'our_score' => $score[0], 'their_score' => $score[1], 'score_detail' => $score[2]]);
+    }
+    $post('news', ['title' => 'Kış kampı kayıtları başladı', 'body' => "Yarıyıl tatilinde bir haftalık kış kampımız var.\n\nKatılmak isteyen sporcularımızın velileri kulüp yönetimine bilgi versin."]);
+    $post('news', ['title' => 'U12 idman saati değişti', 'body' => 'Cumartesi idmanı bu hafta saat 11:00\'de başlayacak.', 'group_id' => $groups['U12']]);
+    $post('news', ['title' => 'U14 takımımız haftayı galibiyetle kapattı', 'body' => 'Çınar SK karşısında 58-51 kazanan takımımızı kutluyoruz. Emeği geçen sporcularımıza ve hocalarımıza teşekkürler.']);
     return ['club_code' => $code, 'password' => $password, 'admin' => $adminPhone, 'coach' => '5550000002', 'parent' => '5550000100'];
 }
