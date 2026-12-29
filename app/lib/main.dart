@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -19,6 +20,7 @@ import 'metinler.dart';
 import 'ozet.dart';
 import 'takvim.dart';
 import 'tema.dart';
+import 'yoklamalar.dart';
 import 'yonetim.dart';
 import 'yoklama.dart';
 
@@ -75,6 +77,8 @@ class _UygulamaState extends State<Uygulama> {
       supportedLocales: const [Locale('tr')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       theme: temaOlustur(_renk),
+      // Bütün sayfaların üstü koyu renktir; saat ve pil simgeleri beyaz görünür.
+      builder: (_, c) => AnnotatedRegion<SystemUiOverlayStyle>(value: SystemUiOverlayStyle.light, child: c!),
       home: widget.api.girisli
           ? Kabuk(key: const ValueKey('ana'), api: widget.api, renkDegisti: (c) => setState(() => _renk = c))
           : GirisSayfasi(key: const ValueKey('giris'), api: widget.api),
@@ -343,7 +347,8 @@ class DahaSayfasi extends StatelessWidget {
           if (yonetici) _satir(bransSimgesi('${api.brans['key']}'), api.bransMetni('events_label', M.maclar), () => _ac(context, MaclarSayfasi(api: api, rol: rol, kulupAdi: '${kulup['name']}'))),
           _satir(Icons.newspaper, M.haberler, () => _ac(context, HaberlerSayfasi(api: api, rol: rol))),
           _satir(Icons.notifications_outlined, M.bildirimler, () => _ac(context, BildirimlerSayfasi(api: api, rol: rol))),
-          if (yonetici || rol == 'coach') _satir(Icons.insights, M.istatistik, () => _ac(context, IstatistikSayfasi(api: api))),
+          if (yonetici || rol == 'coach') _satir(Icons.fact_check_outlined, M.yoklamalar, () => _ac(context, YoklamalarSayfasi(api: api, yonetici: yonetici))),
+          if (yonetici || rol == 'coach') _satir(Icons.insights, M.istatistik, () => _ac(context, IstatistikSayfasi(api: api, yonetici: yonetici))),
           if (yonetici) _satir(Icons.account_balance_wallet_outlined, M.kasa, () => _ac(context, KasaSayfasi(api: api))),
           if (yonetici) _satir(Icons.volunteer_activism_outlined, M.muafListesi, () => _ac(context, MuafSayfasi(api: api))),
           if (yonetici) ...[

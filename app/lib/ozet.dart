@@ -3,17 +3,18 @@ import 'package:flutter/material.dart';
 import 'aidat.dart';
 import 'api.dart';
 import 'bildirimler.dart';
+import 'cocuk.dart';
 import 'form.dart';
 import 'grafik.dart';
 import 'haberler.dart';
 import 'istatistik.dart';
-import 'kadro.dart';
 import 'kasa.dart';
 import 'maclar.dart';
 import 'metinler.dart';
 import 'takvim.dart';
 import 'tema.dart';
 import 'yoklama.dart';
+import 'yoklamalar.dart';
 
 /// Ana sayfa: kulüp özeti, bugünkü idmanlar; veli için çocukları.
 class OzetSayfasi extends StatefulWidget {
@@ -132,34 +133,6 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     );
   }
 
-  Widget _cocuk(Json s) {
-    final oran = s['attendance_rate'];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Kart(
-        onTap: () => _git(SporcuDetaySayfasi(api: widget.api, sporcu: s, yonetici: false, fotoYukleyebilir: false)),
-        child: Row(children: [
-          Avatar(api: widget.api, id: s['id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 84, sporcu: true, forma: s['jersey_no']),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Renk.lacivert)),
-              Text('${s['group_name']}${'${s['position'] ?? ''}'.isEmpty ? '' : ' · ${s['position']}'}', style: const TextStyle(color: Renk.gri, fontSize: 13)),
-              const SizedBox(height: 6),
-              Row(children: [
-                Container(width: 10, height: 10, decoration: BoxDecoration(color: katilimRengi(oran), shape: BoxShape.circle)),
-                const SizedBox(width: 6),
-                Text(oran == null ? '-' : '%$oran ${M.katilim}', style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert, fontSize: 13)),
-              ]),
-              if (((s['debt'] as num?) ?? 0) > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${M.borc}: ${widget.api.para(s['debt'])}', style: const TextStyle(color: Renk.kirmizi, fontWeight: FontWeight.w800, fontSize: 13))),
-            ]),
-          ),
-          const Icon(Icons.chevron_right, color: Renk.gri),
-        ]),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final api = widget.api;
@@ -188,6 +161,8 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${M.merhaba}, $ad', style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 13)),
                 Text('${widget.kulup['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.15, color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(gunTarih(tarihYaz(DateTime.now())), style: const TextStyle(color: Renk.turuncu, fontSize: 13, fontWeight: FontWeight.w700)),
               ]),
             ),
             BildirimZili(sayi: int.tryParse('${_veri['unread']}') ?? 0, onPressed: () => _git(BildirimlerSayfasi(api: api, rol: rol))),
@@ -235,17 +210,24 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
                   ]),
                 ),
               ),
+            if (veli) ...[
+              const SizedBox(height: 10),
+              if (!_mesgul && _hata == null && cocuklar.isEmpty) const Kart(child: Text(M.kayitYok, style: TextStyle(color: Renk.gri))),
+              for (final c in cocuklar) CocukKarti(key: ValueKey('cocuk_${c['id']}'), api: api, cocuk: c, yenile: _yukle),
+            ],
             const Baslik(M.hizliIslem),
             _kisayollar([
               if (yonetici) (Icons.payments, M.aidat, const Color(0xFF167BB2), AidatSayfasi(api: api)),
               if (yonetici) (Icons.account_balance_wallet, M.kasa, const Color(0xFF1E8E52), KasaSayfasi(api: api)),
-              if (!veli) (Icons.insights, M.istatistik, const Color(0xFF7A3FA0), IstatistikSayfasi(api: api)),
+              if (!veli) (Icons.fact_check, M.yoklamalar, const Color(0xFF00798C), YoklamalarSayfasi(api: api, yonetici: yonetici)),
+              if (!veli) (Icons.insights, M.istatistik, const Color(0xFF7A3FA0), IstatistikSayfasi(api: api, yonetici: yonetici)),
               if (veli) (Icons.payments, M.aidat, const Color(0xFF167BB2), VeliAidatSayfasi(api: api)),
               (bransSimgesi('${api.brans['key']}'), api.bransMetni('events_label', M.maclar), const Color(0xFFB85F00), MaclarSayfasi(api: api, rol: rol, kulupAdi: kulupAdi)),
               (Icons.newspaper, M.haberler, const Color(0xFFB03060), HaberlerSayfasi(api: api, rol: rol)),
               (Icons.calendar_month, M.takvim, const Color(0xFF1F3A7A), TakvimSayfasi(api: api, rol: rol)),
             ]),
-            if (siradaki.isNotEmpty) ...[
+            // Velide sıradaki maç çocuğun kartında yazar.
+            if (siradaki.isNotEmpty && !cocuklar.any((c) => c['next_match'] != null)) ...[
               Baslik('${M.siradaki} ${api.bransMetni('event_label', M.mac).toLowerCase()}', tumu: programAc),
               BuyukMacKarti(api: api, mac: siradaki, kulupAdi: kulupAdi, onTap: () => macAc(siradaki)),
             ],
@@ -254,15 +236,6 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
               const Baslik(M.bugunkuIdmanlar),
               if (!_mesgul && bugun.isEmpty) const Kart(child: Text(M.bugunIdmanYok, style: TextStyle(color: Renk.gri))),
               for (final t in bugun) IdmanKarti(idman: t, onTap: () => _git(YoklamaSayfasi(api: api, idmanId: '${t['id']}', yonetici: yonetici))),
-            ],
-            if (veli) ...[
-              const Baslik(M.cocuklarim),
-              if (!_mesgul && cocuklar.isEmpty) const Kart(child: Text(M.kayitYok, style: TextStyle(color: Renk.gri))),
-              for (final s in cocuklar) _cocuk(s),
-              if (jsonSatirlar(_veri['week']).isNotEmpty) ...[
-                Baslik(M.haftaninIdmanlari, tumu: () => _git(TakvimSayfasi(api: api, rol: rol))),
-                for (final t in jsonSatirlar(_veri['week']).take(4)) IdmanKarti(idman: t, tarihli: true),
-              ],
             ],
             if (sonuncu.isNotEmpty) ...[
               const Baslik(M.sonSonuc),

@@ -87,9 +87,51 @@ function demo_fill(string $tok): void {
             }
         }
     }
+    if ($bos('training_replies')) demo_attendance($u, $gun);
     if ($bos('cash_entries')) foreach ([[2, 'out', 'Salon kirası', 6000], [1, 'out', 'Salon kirası', 6000], [0, 'out', 'Salon kirası', 6000], [1, 'out', 'Malzeme', 2350.5], [0, 'in', 'Sponsor', 5000], [0, 'out', 'Ulaşım', 1200]] as [$i, $d, $t, $a])
         $post('cash', ['direction' => $d, 'category' => $t, 'amount' => $a, 'method' => 'transfer', 'entry_date' => min(date('Y-m-d'), date('Y-m', strtotime(date('Y-m-01') . " -$i months")) . '-10')]);
 }
+/** Yoklama geçmişi, veli yanıtları, saha adresi ve ödeme bilgisi. Alınmış yoklamaya dokunmaz. */
+function demo_attendance(array $u, callable $gun): void {
+    $c = $u['club_id'];
+    r_training_generate($u, ['date_from' => $gun(-60), 'date_to' => $gun(28)]);
+    q("UPDATE venues SET address='Gençlik Parkı, Ankara' WHERE club_id=? AND address=''", [$c]);
+    // Banka kodu 00000 olan, var olmayan bir hesap: yalnız ekranı göstermek içindir.
+    q("UPDATE clubs SET iban=?,iban_name='Örnek hesap (ödeme yapmayın)',pay_note='Açıklamaya sporcunun adını yazın.',contact_phone='5550000001' WHERE id=? AND iban=''", [demo_iban(), $c]);
+    $teams = []; foreach (q('SELECT id,group_id,parent_user_id FROM athletes WHERE club_id=? AND is_active=1 AND deleted_at IS NULL ORDER BY id', [$c])->fetchAll() as $a) $teams[$a['group_id']][] = $a;
+    tx(function () use ($u, $c, $gun, $teams) {
+        $kacinci = [];
+        foreach (q("SELECT * FROM trainings WHERE club_id=? AND status='scheduled' ORDER BY training_date,start_time,id", [$c])->fetchAll() as $t) {
+            $team = $teams[$t['group_id']] ?? []; if (!$team) continue; $n = $kacinci[$t['group_id']] = ($kacinci[$t['group_id']] ?? 0) + 1;
+            if ($t['training_date'] >= date('Y-m-d')) {
+                // Gelecek hafta: çoğu katılacak, bir ikisi katılamayacak, kalanı yanıtsız.
+                if ($t['training_date'] > $gun(7)) continue;
+                foreach ($team as $j => $a) {
+                    if (!$a['parent_user_id'] || ($j + $n) % 6 > 3) continue;
+                    $no = ($j + $n) % 6 === 3;
+                    q('INSERT INTO training_replies(club_id,training_id,athlete_id,reply,reason,replied_by,updated_at) VALUES(?,?,?,?,?,?,?)', [$c, $t['id'], $a['id'], $no ? 'no' : 'yes', $no ? ['Hasta', 'Okul / sınav', 'Şehir dışında'][$n % 3] : '', $a['parent_user_id'], now()]);
+                }
+                continue;
+            }
+            $items = [];
+            foreach ($team as $j => $a) {
+                // Takımda biri son haftalarda seyrekleşir, biri sık geç kalır; diğerleri düzenlidir.
+                $st = match (true) {
+                    $j === 1 && $t['training_date'] >= $gun(-24) => $n % 2 ? 'absent' : 'present',
+                    $j === 2 && $n % 3 === 0 => 'late',
+                    $j === 4 && $n % 4 !== 0 => 'absent',
+                    ($j * 5 + $n) % 11 === 0 => 'excused',
+                    default => 'present',
+                };
+                $items[] = ['athlete_id' => $a['id'], 'status' => $st, 'late_minutes' => $st === 'late' ? 5 + 5 * ($n % 3) : null, 'note' => ''];
+            }
+            if ($t['training_date'] === $gun(-1)) continue; // Dünün yoklaması alınmamış görünsün.
+            if (!q('SELECT 1 FROM attendance WHERE club_id=? AND training_id=?', [$c, $t['id']])->fetchColumn()) attendance_write($u, $t, $items, $u['id']);
+            q("UPDATE trainings SET status='approved',completed_by=?,completed_at=?,approved_by=?,approved_at=? WHERE club_id=? AND id=?", [$u['id'], now(), $u['id'], now(), $c, $t['id']]);
+        }
+    });
+}
+function demo_iban(): string { $mod = 0; foreach (str_split(str_repeat('0', 22) . '27' . '2927' . '00') as $d) $mod = ($mod * 10 + (int)$d) % 97; return 'TR' . str_pad((string)(98 - $mod), 2, '0', STR_PAD_LEFT) . str_repeat('0', 22) . '27'; }
 function r_demo_fill(array $u, string $token): array {
     need_role($u, 'admin');
     if (q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() !== 'ornek') fail('Örnek veri yalnız örnek kulübe yüklenir.', 403);

@@ -5,6 +5,8 @@ import 'api.dart';
 import 'haberler.dart';
 import 'maclar.dart';
 import 'metinler.dart';
+import 'sporcu_yoklama.dart';
+import 'takvim.dart';
 import 'tema.dart';
 import 'yoklama.dart';
 
@@ -25,6 +27,7 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
     'remind': (Icons.notification_important, Renk.kirmizi),
     'attendance': (Icons.fact_check, Renk.kirmizi),
     'training': (Icons.event_busy, Renk.kirmizi),
+    'reply': (Icons.event_busy, Color(0xFFC77700)),
     'correction': (Icons.rule, Renk.mavi),
   };
 
@@ -46,6 +49,8 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
       'match' => MacDetaySayfasi(api: widget.api, macId: '${b['ref_id']}', rol: widget.rol, kulupAdi: '${widget.api.kulup['name']}'),
       'news' => HaberlerSayfasi(api: widget.api, rol: widget.rol),
       'payment' || 'remind' => SporcuAidatSayfasi(api: widget.api, sporcuId: '${b['ref_id']}', yonetici: widget.rol == 'admin'),
+      'reply' || 'attendance' => SporcuGecmisSayfasi(api: widget.api, sporcu: {'id': b['ref_id']}),
+      'training' => TakvimSayfasi(api: widget.api, rol: widget.rol),
       'dues' when widget.rol == 'parent' => VeliAidatSayfasi(api: widget.api),
       'correction' when widget.rol == 'admin' => DuzeltmelerSayfasi(api: widget.api),
       _ => null,

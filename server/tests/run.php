@@ -392,6 +392,70 @@ check('örnek veri gerçek kulübe yüklenemez', call('POST', 'demo/fill', [], [
 handle('POST', 'club', [], ['dues_auto' => 1] + $kulupD, $D); $yeni = $spr('Yeni', '2013-01-01', '5557000009')['id']; handle('GET', 'home', [], [], $D);
 check('otomatik tahakkuk açıksa bu ay yazılır', count(handle('GET', 'dues/athlete', ['athlete_id' => $yeni], [], $D)['charges']) === 1);
 
+// ---- 18) Velinin idman yanıtı ve çocuk özeti ----
+$evB = handle('GET', 'home', [], [], $pB)['children']; $cc = $evB[0];
+check('veli ana sayfasında çocuğun özeti var', $cc['next_training'] && $cc['coaches'] && $cc['month']['total'] >= $cc['month']['came'] && count($cc['recent']) === 5 && array_key_exists('debt', $cc) && $cc['next_training']['venue_address'] !== '');
+$elle = q("SELECT COUNT(*) t,SUM(CASE WHEN x.status IN ('present','late') THEN 1 ELSE 0 END) g FROM attendance x JOIN trainings t ON t.id=x.training_id WHERE x.athlete_id=? AND t.training_date>=? AND t.status IN ('completed','approved')", [$cc['id'], date('Y-m-01')])->fetch();
+check('bu ayın devamı elle sayımla aynı', $cc['month'] === ['total' => (int)$elle['t'], 'came' => (int)$elle['g']]);
+$il = handle('GET', 'child-trainings', ['athlete_id' => $cc['id']], [], $pB)['rows']; $t0 = $il[count($il) - 1]; $t1 = $il[count($il) - 2];
+$yn = fn(array $b, string $t) => call('POST', 'trainings/reply', [], $b, $t);
+check('mazeretsiz katılamayacak yanıtı olmaz', $yn(['athlete_id' => $cc['id'], 'training_id' => $t0['id'], 'reply' => 'no'], $pB)[0] === 400);
+check('veli yanıt verir', $yn(['athlete_id' => $cc['id'], 'training_id' => $t0['id'], 'reply' => 'no', 'reason' => 'Hasta'], $pB)[0] === 200);
+$ys = handle('GET', 'attendance', ['training_id' => $t0['id']], [], $B)['rows']; $yb = array_values(array_filter($ys, fn($r) => (int)$r['athlete_id'] === (int)$cc['id']))[0];
+check('yanıt ve mazeret yoklamada görünür', $yb['reply'] === 'no' && $yb['reason'] === 'Hasta' && $yb['status'] === null);
+$gk = q('SELECT group_id FROM athletes WHERE id=?', [$cc['id']])->fetchColumn(); $hocaTok = null; foreach (['5550000002', '5550000003'] as $tel) if (in_array((int)$gk, array_map('intval', array_column(handle('GET', 'groups', [], [], login('kulup-b', $tel))['rows'], 'id')), true)) $hocaTok ??= login('kulup-b', $tel);
+check('hocaya katılamayacak bildirimi gider', str_contains((string)(handle('GET', 'notifications', [], [], $hocaTok)['rows'][0]['title'] ?? ''), 'katılamayacak'));
+check('idman listesinde yanıt sayısı', (int)array_values(array_filter(handle('GET', 'trainings', ['date_from' => $t0['training_date'], 'date_to' => $t0['training_date']], [], $B)['rows'], fn($r) => (int)$r['id'] === (int)$t0['id']))[0]['reply_no'] === 1);
+$yn(['athlete_id' => $cc['id'], 'training_id' => $t0['id'], 'reply' => 'yes'], $pB);
+check('yanıt değişince mazeret silinir, satır yinelenmez', q('SELECT reply,reason FROM training_replies WHERE training_id=? AND athlete_id=?', [$t0['id'], $cc['id']])->fetchAll() === [['reply' => 'yes', 'reason' => '']]);
+check('tarih aralığına toplu yanıt', $yn(['athlete_id' => $cc['id'], 'date_from' => $t1['training_date'], 'date_to' => $t0['training_date'], 'reply' => 'no', 'reason' => 'Tatil'], $pB)[1]['count'] === 2);
+check('geçmiş idmana yanıt verilemez', $yn(['athlete_id' => $cc['id'], 'training_id' => q("SELECT id FROM trainings WHERE group_id=? AND training_date<? LIMIT 1", [$gk, date('Y-m-d')])->fetchColumn(), 'reply' => 'yes'], $pB)[0] === 409);
+$baskaCocuk = (int)q('SELECT id FROM athletes WHERE club_id=? AND parent_user_id<>(SELECT parent_user_id FROM athletes WHERE id=?) AND group_id=? LIMIT 1', [$clubB, $cc['id'], $gk])->fetchColumn();
+check('veli başkasının çocuğu adına yanıt veremez', $baskaCocuk > 0 && $yn(['athlete_id' => $baskaCocuk, 'training_id' => $t0['id'], 'reply' => 'yes'], $pB)[0] === 404 && call('GET', 'child-trainings', ['athlete_id' => $baskaCocuk], [], $pB)[0] === 404);
+$digerGrup = (int)q("SELECT id FROM trainings WHERE club_id=? AND group_id<>? AND status='scheduled' AND training_date>? LIMIT 1", [$clubB, $gk, date('Y-m-d')])->fetchColumn();
+check('başka grubun idmanına yanıt yok', $yn(['athlete_id' => $cc['id'], 'training_id' => $digerGrup, 'reply' => 'yes'], $pB)[0] === 404);
+check('başka kulübün idmanına ve sporcusuna yanıt yok', $yn(['athlete_id' => $cc['id'], 'training_id' => $tidA, 'reply' => 'yes'], $pB)[0] === 404 && $yn(['athlete_id' => $aidA, 'training_id' => $tidA, 'reply' => 'yes'], $pB)[0] === 404 && call('GET', 'child-trainings', ['athlete_id' => $aidA], [], $B)[0] === 404);
+check('yönetici ve hoca veli yerine yanıtlayamaz', $yn(['athlete_id' => $cc['id'], 'training_id' => $t0['id'], 'reply' => 'yes'], $B)[0] === 403 && $yn(['athlete_id' => $cc['id'], 'training_id' => $t0['id'], 'reply' => 'yes'], $hocaTok)[0] === 403);
+$tm = array_values(array_filter(handle('GET', 'trainings', ['date_from' => $t0['training_date'], 'date_to' => $t0['training_date']], [], $B)['rows'], fn($r) => (int)$r['id'] === (int)$t0['id']))[0];
+handle('POST', 'trainings', [], ['id' => $t0['id'], 'revision' => $tm['revision'], 'group_id' => $gk, 'training_date' => $t0['training_date'], 'start_time' => '21:15', 'duration_minutes' => 60], $B);
+check('idman saati değişince yanıt düşer ve veliye haber gider', !q('SELECT 1 FROM training_replies WHERE training_id=?', [$t0['id']])->fetchColumn() && str_contains(handle('GET', 'notifications', [], [], $pB)['rows'][0]['title'], 'zamanı değişti'));
+
+// ---- 19) Geç kalma dakikası ve ayrıntılı istatistik ----
+$gy = array_values(array_filter(handle('GET', 'trainings', ['date_from' => $gunler(-1), 'date_to' => $gunler(7)], [], $B)['rows'], fn($r) => $r['status'] === 'scheduled'))[0]; $kd = handle('GET', 'attendance', ['training_id' => $gy['id']], [], $B)['rows'];
+$yz = fn(array $it) => call('POST', 'attendance', [], ['training_id' => $gy['id'], 'revision' => q('SELECT revision FROM trainings WHERE id=?', [$gy['id']])->fetchColumn(), 'items' => [$it]], $B);
+check('geç kalma dakikası sınırlı', $yz(['athlete_id' => $kd[0]['athlete_id'], 'status' => 'late', 'late_minutes' => 500])[0] === 400);
+$yz(['athlete_id' => $kd[0]['athlete_id'], 'status' => 'late', 'late_minutes' => 12]); $yz(['athlete_id' => $kd[1]['athlete_id'], 'status' => 'present', 'late_minutes' => 12]);
+$lm = q('SELECT athlete_id,late_minutes FROM attendance WHERE training_id=?', [$gy['id']])->fetchAll(PDO::FETCH_KEY_PAIR);
+check('dakika yalnız geç kalana yazılır', (int)$lm[$kd[0]['athlete_id']] === 12 && $lm[$kd[1]['athlete_id']] === null);
+$ist = handle('GET', 'stats', ['date_from' => $gunler(-59), 'date_to' => $gunler(0), 'group_id' => $gk], [], $B);
+check('istatistikte çizelge, dikkat ve düşüş listesi', $ist['grid'] && count($ist['grid']['rows'][0]['cells']) === count($ist['grid']['sessions']) && $ist['attention'] && $ist['declining'] && $ist['declining'][0]['before'] - $ist['declining'][0]['now'] >= 25 && !array_intersect($ist['attention'], array_column($ist['declining'], 'id')) && $ist['late_avg'] > 0);
+check('birden çok grupta çizelge verilmez', handle('GET', 'stats', ['date_from' => $gunler(-30), 'date_to' => $gunler(0)], [], $B)['grid'] === null);
+check('sezon kıyası geçen yılla yapılır', handle('GET', 'stats', ['date_from' => $gunler(-30), 'date_to' => $gunler(0), 'compare' => 'year'], [], $B)['previous'] === null);
+$krt = handle('GET', 'athlete-card', ['id' => $cc['id']], [], $pB); check('veli çocuğunun aylık katılımını görür', $krt['months'] && end($krt['months'])['period'] <= date('Y-m') && count($krt['recent']) === 10);
+
+// ---- 20) Toplu tahsilat, pasife düşmesin, IBAN ----
+$borcB = null; foreach (handle('GET', 'athletes', [], [], $B)['rows'] as $s) { $x = handle('GET', 'dues/athlete', ['athlete_id' => $s['id']], [], $B); $ac = array_values(array_filter($x['charges'], fn($c) => $c['remaining'] > 0)); if ($ac) { $borcB[] = [$s, $ac, $x]; } }
+usort($borcB, fn($a, $b) => count($b[1]) <=> count($a[1])); [$bs, $ba] = $borcB[0]; $kasa0 = handle('GET', 'cash', [], [], $B)['balance']['total'];
+check('farklı sporcuların ayları birlikte tahsil edilmez ve hiçbiri yazılmaz', call('POST', 'dues/pay-many', [], ['charge_ids' => [$ba[0]['id'], $borcB[1][1][0]['id']], 'method' => 'cash'], $B)[0] === 400 && handle('GET', 'cash', [], [], $B)['balance']['total'] === $kasa0);
+$tp = handle('POST', 'dues/pay-many', [], ['charge_ids' => array_column($ba, 'id'), 'method' => 'cash'], $B);
+check('birkaç ay birlikte tahsil edilir', count($ba) > 1 && $tp['count'] === count($ba) && $tp['amount'] === round(array_sum(array_column($ba, 'remaining')), 2) && handle('GET', 'dues/athlete', ['athlete_id' => $bs['id']], [], $B)['debt'] === 0.0 && handle('GET', 'cash', [], [], $B)['balance']['total'] === round($kasa0 + $tp['amount'], 2));
+check('ödenmiş ay yeniden tahsil edilmez', call('POST', 'dues/pay-many', [], ['charge_ids' => array_column($ba, 'id'), 'method' => 'cash'], $B)[0] === 409);
+$rs = $borcB[1][0]; q("UPDATE dues_charges SET due_date='2020-01-01' WHERE id=?", [$borcB[1][1][0]['id']]);
+check('sınırı aşan listede', in_array((int)$rs['id'], array_map('intval', array_column(handle('GET', 'dues', [], [], $B)['over_limit'], 'id')), true));
+handle('POST', 'dues/no-passive', [], ['athlete_id' => $rs['id'], 'value' => 1], $B); $dl = handle('GET', 'dues', [], [], $B);
+check('pasife düşmesin işareti korur', !in_array((int)$rs['id'], array_map('intval', array_column($dl['over_limit'], 'id')), true) && in_array((int)$rs['id'], array_map('intval', array_column($dl['protected'], 'id')), true) && call('POST', 'dues/passivate', [], ['athlete_ids' => [$rs['id']]], $B)[0] === 400);
+check('hoca ve veli toplu tahsilat ve işaret yapamaz', call('POST', 'dues/pay-many', [], ['charge_ids' => [1]], $pB)[0] === 403 && call('POST', 'dues/no-passive', [], ['athlete_id' => $rs['id']], $coachB)[0] === 403);
+$chA = (int)q('SELECT id FROM dues_charges WHERE club_id=? LIMIT 1', [$clubA])->fetchColumn();
+check('başka kulübün aidatı ve sporcusu kapalı', call('POST', 'dues/pay-many', [], ['charge_ids' => [$chA], 'method' => 'cash'], $B)[0] === 404 && call('POST', 'dues/no-passive', [], ['athlete_id' => $aidA, 'value' => 1], $B)[0] === 404);
+$kb = handle('GET', 'me', [], [], $B)['club'];
+check('hatalı IBAN kabul edilmez', call('POST', 'club', [], ['iban' => 'TR33 0006 1005 1978 6457 8413 27'] + $kb, $B)[0] === 400);
+$kb2 = handle('POST', 'club', [], ['iban' => 'tr33 0006 1005 1978 6457 8413 26'] + $kb, $B)['club']; unset($kb['iban'], $kb['iban_name']);
+check('doğru IBAN yazılır, eski uygulama silmez', $kb2['iban'] === 'TR330006100519786457841326' && handle('POST', 'club', [], $kb, $B)['club']['iban'] === 'TR330006100519786457841326');
+check('IBAN başka kulübe karışmaz', handle('GET', 'me', [], [], $A)['club']['iban'] !== 'TR330006100519786457841326');
+check('saha adresi https dışında bağlantı kabul etmez, eski uygulama adresi silmez', (function () use ($B) { $v = handle('GET', 'venues', [], [], $B)['rows'][0]; return call('POST', 'venues', [], ['id' => $v['id'], 'name' => $v['name'], 'address' => 'javascript:alert(1)'], $B)[0] === 400 && call('POST', 'venues', [], ['id' => $v['id'], 'name' => $v['name']], $B)[0] === 200 && handle('GET', 'venues', [], [], $B)['rows'][0]['address'] === $v['address']; })());
+$cn = (string)$cc['full_name']; handle('POST', 'athletes/erase', [], ['id' => $cc['id'], 'confirm_name' => $cn], $B);
+check('silinen sporcunun yanıtı ve hocadaki bildirimi de gider', !q('SELECT 1 FROM training_replies WHERE athlete_id=?', [$cc['id']])->fetchColumn() && !q("SELECT 1 FROM notifications WHERE club_id=? AND kind='reply' AND title LIKE ?", [$clubB, "%$cn%"])->fetchColumn());
+
 array_map('unlink', glob($yuklemeDizini . '/*/*.jpg')); array_map('rmdir', glob($yuklemeDizini . '/*')); @rmdir($yuklemeDizini);
 
 echo "Geçen: $pass\n";

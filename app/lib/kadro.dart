@@ -8,6 +8,7 @@ import 'api.dart';
 import 'form.dart';
 import 'metinler.dart';
 import 'paylas.dart';
+import 'sporcu_yoklama.dart';
 import 'tema.dart';
 import 'yonetim.dart';
 

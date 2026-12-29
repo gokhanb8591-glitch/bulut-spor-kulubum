@@ -12,6 +12,16 @@ function kurus(mixed $v, string $err = 'Geçerli bir tutar girin.', bool $zero =
     return $n;
 }
 function lira(mixed $k): float { return round((int)$k / 100, 2); }
+/** Boşlukları atar, denetim basamaklarını (mod 97) doğrular. Boş bırakılabilir. */
+function iban_field(string $raw): string {
+    $s = strtoupper(preg_replace('/\s+/', '', $raw) ?? ''); if ($s === '') return '';
+    $err = 'IBAN hatalı. Baştan kontrol edin.';
+    if (!preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/', $s) || (str_starts_with($s, 'TR') && !preg_match('/^TR\d{24}$/', $s))) fail($err);
+    $mod = 0;
+    foreach (str_split(substr($s, 4) . substr($s, 0, 4)) as $ch) foreach (str_split((string)(ctype_digit($ch) ? $ch : ord($ch) - 55)) as $d) $mod = ($mod * 10 + (int)$d) % 97;
+    if ($mod !== 1) fail($err);
+    return $s;
+}
 function period_field(array $d, string $key, ?string $default = null): string {
     $v = trim((string)($d[$key] ?? '')); if ($v === '' && $default !== null) return $default;
     if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/', $v)) fail('Geçerli bir ay seçin.');
@@ -99,18 +109,35 @@ function r_dues(array $u, array $qy): array {
         $r['photo_v'] = photo_version($r['photo_path']); $r = charge_out($r);
     }
     $debt = q('SELECT COALESCE(SUM(x.k),0) FROM (SELECT c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c WHERE c.club_id=? AND c.due_date<?) x WHERE x.k>0', [$u['club_id'], date('Y-m-d')])->fetchColumn();
-    return ['period' => $period, 'rows' => $rows, 'missing' => count(dues_plan($u['club_id'], $period)), 'over_limit' => dues_over_limit($u),
+    return ['period' => $period, 'rows' => $rows, 'missing' => count(dues_plan($u['club_id'], $period)), 'over_limit' => dues_over_limit($u), 'at_risk' => dues_at_risk($u),
+        'protected' => q('SELECT a.id,a.full_name,g.name group_name FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.no_passive=1 AND a.deleted_at IS NULL ORDER BY a.full_name', [$u['club_id']])->fetchAll(),
         'summary' => ['total' => lira($sum['total']), 'paid' => lira($sum['paid']), 'remaining' => lira($sum['total'] - $sum['paid']), 'paid_count' => $sum['paid_count'], 'count' => $sum['count'], 'overdue_total' => lira($debt)]];
 }
-/** Kulüp ayarındaki gün sınırını aşan borcu olan aktif sporcular. Pasife alma kararını yönetici verir. */
-function dues_over_limit(array $u): array {
+/**
+ * Günü geçmiş borcu olan aktif sporcular ve borç ödenmezse pasif sınırına ulaşacakları gün.
+ * "Pasife düşmesin" işaretli sporcular listede no_passive=1 ile gelir, pasife alınamaz.
+ */
+function dues_at_risk(array $u): array {
     $days = (int)q('SELECT passive_after_days FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn();
     if ($days <= 0) return [];
-    $rows = q('SELECT a.id,a.full_name,MIN(c.due_date) oldest,SUM(c.amount_kurus-' . PAID_SQL . ') debt FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
-               WHERE c.club_id=? AND a.is_active=1 AND c.due_date<? AND c.amount_kurus>' . PAID_SQL . ' GROUP BY a.id,a.full_name ORDER BY oldest,a.full_name',
-              [$u['club_id'], date('Y-m-d', strtotime("-$days days"))])->fetchAll();
-    foreach ($rows as &$r) $r['debt'] = lira($r['debt']);
+    $rows = q('SELECT a.id,a.full_name,a.no_passive,a.jersey_no,a.photo_path,g.name group_name,MIN(c.due_date) oldest,COUNT(*) months,SUM(c.amount_kurus-' . PAID_SQL . ') debt FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
+               JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id
+               WHERE c.club_id=? AND a.is_active=1 AND c.due_date<? AND c.amount_kurus>' . PAID_SQL . ' GROUP BY a.id,a.full_name,a.no_passive,a.jersey_no,a.photo_path,g.name ORDER BY oldest,a.full_name',
+              [$u['club_id'], date('Y-m-d')])->fetchAll();
+    foreach ($rows as &$r) {
+        $r['debt'] = lira($r['debt']); $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']);
+        $r['passive_on'] = date('Y-m-d', strtotime($r['oldest'] . ' +' . ($days + 1) . ' days')); $r['over'] = $r['passive_on'] <= date('Y-m-d') ? 1 : 0;
+    }
     return $rows;
+}
+/** Kulüp ayarındaki gün sınırını aşanlar. Pasife alma kararını yönetici verir. */
+function dues_over_limit(array $u): array { return array_values(array_filter(dues_at_risk($u), fn($r) => $r['over'] && !(int)$r['no_passive'])); }
+/** "Pasife düşmesin" işaretini koyar ya da kaldırır; borcu değiştirmez. */
+function r_dues_no_passive(array $u, array $b): array {
+    need_role($u, 'admin'); $a = club_row($u, 'athletes', (int)($b['athlete_id'] ?? 0)); $on = empty($b['value']) ? 0 : 1;
+    q('UPDATE athletes SET no_passive=? WHERE club_id=? AND id=?', [$on, $u['club_id'], $a['id']]);
+    audit($u, 'dues.no_passive', 'athlete', (int)$a['id'], ['value' => $on]);
+    return ['no_passive' => $on];
 }
 function r_dues_passivate(array $u, array $b): array {
     need_role($u, 'admin');
@@ -129,7 +156,7 @@ function r_dues_athlete(array $u, array $qy): array {
               WHERE p.club_id=? AND c.athlete_id=? AND p.cancelled_at IS NULL ORDER BY p.paid_on DESC,p.id DESC', [$u['club_id'], $a['id']])->fetchAll();
     foreach ($pay as &$p) { $p['amount'] = lira($p['amount_kurus']); unset($p['amount_kurus']); if ($u['role'] !== 'admin') unset($p['note']); }
     if ($u['role'] !== 'admin') foreach ($charges as &$c) unset($c['note']);
-    return ['athlete' => ['id' => (int)$a['id'], 'full_name' => $a['full_name'], 'custom_amount' => $a['dues_kurus'] === null ? null : lira($a['dues_kurus'])],
+    return ['athlete' => ['id' => (int)$a['id'], 'full_name' => $a['full_name'], 'custom_amount' => $a['dues_kurus'] === null ? null : lira($a['dues_kurus'])] + ($u['role'] === 'admin' ? ['no_passive' => (int)$a['no_passive']] : []),
         'charges' => $charges, 'payments' => $pay, 'debt' => round(array_sum(array_map(fn($c) => max(0, $c['remaining']), $charges)), 2),
         'exemptions' => q('SELECT id,from_period,to_period' . ($u['role'] === 'admin' ? ',reason' : '') . ' FROM dues_exemptions WHERE club_id=? AND athlete_id=? ORDER BY from_period DESC', [$u['club_id'], $a['id']])->fetchAll()];
 }
@@ -154,6 +181,27 @@ function r_dues_pay(array $u, array $b): array {
         $a = club_row($u, 'athletes', (int)$c['athlete_id']);
         if ($a['parent_user_id']) notify($u, [$a['parent_user_id']], 'payment', 'Ödemeniz alındı', "{$a['full_name']} · " . tr_period($c['period']) . ' · ' . number_format($amount / 100, 2, ',', '.'), (int)$a['id']);
         return ['id' => $id, 'remaining' => lira($left - $amount)];
+    });
+}
+/** Bir sporcunun seçilen aylarının kalan borcunu tek seferde tahsil eder. Biri alınamazsa hiçbiri yazılmaz. */
+function r_dues_pay_many(array $u, array $b): array {
+    need_role($u, 'admin'); $ids = array_values(array_unique(array_map('intval', (array)($b['charge_ids'] ?? [])))); sort($ids);
+    if (!$ids || count($ids) > 36) fail('Tahsil edilecek ayları seçin.');
+    $method = method_field($b); $on = past_date_field($b, 'paid_on'); $note = str_field($b, 'note', 255, false);
+    return tx(function () use ($u, $ids, $method, $on, $note) {
+        $sum = 0; $periods = []; $athlete = null;
+        foreach ($ids as $id) {
+            $c = charge_lock($u, $id); $left = (int)$c['amount_kurus'] - (int)$c['paid'];
+            if ($athlete !== null && $athlete !== (int)$c['athlete_id']) fail('Aylar aynı sporcuya ait olmalı.');
+            $athlete = (int)$c['athlete_id'];
+            if ($left <= 0) fail(tr_period($c['period']) . ' aidatı zaten ödenmiş.', 409);
+            q('INSERT INTO dues_payments(club_id,charge_id,amount_kurus,method,paid_on,note,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)', [$u['club_id'], $id, $left, $method, $on, $note, $u['id'], now()]);
+            audit($u, 'dues.pay', 'payment', (int)App::$pdo->lastInsertId(), ['amount' => $left]);
+            $sum += $left; $periods[] = $c['period'];
+        }
+        sort($periods); $a = club_row($u, 'athletes', $athlete);
+        if ($a['parent_user_id']) notify($u, [$a['parent_user_id']], 'payment', 'Ödemeniz alındı', "{$a['full_name']} · " . implode(', ', array_map('tr_period', $periods)) . ' · ' . number_format($sum / 100, 2, ',', '.'), $athlete);
+        return ['count' => count($ids), 'amount' => lira($sum)];
     });
 }
 /** Yanlış girilen tahsilat silinmez, iptal edilir; kayıt izi kalır. */

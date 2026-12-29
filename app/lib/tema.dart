@@ -375,7 +375,7 @@ class Sayfa extends StatelessWidget {
         ),
         SizedBox(height: 3, child: mesgul ? LinearProgressIndicator(minHeight: 3, color: Renk.ana) : null),
         Expanded(child: yenile == null ? liste : RefreshIndicator(onRefresh: yenile!, child: liste)),
-        if (alt != null) Container(color: Colors.white, child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: alt))),
+        if (alt != null) Container(width: double.infinity, color: Colors.white, child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: alt))),
       ]),
     );
   }
@@ -514,6 +514,27 @@ class BosDurum extends StatelessWidget {
         const SizedBox(height: 14),
         Text(metin, textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri, fontSize: 16, fontWeight: FontWeight.w600)),
       ]),
+    );
+  }
+}
+
+/// Yoklama durumunun renkli, simgeli küçük rozeti.
+class DurumRozeti extends StatelessWidget {
+  const DurumRozeti({super.key, required this.durum, this.boyut = 26});
+  final String durum;
+  final double boyut;
+  static const gorunum = {
+    'present': (Icons.check, Renk.yesil),
+    'late': (Icons.schedule, Color(0xFFB87100)),
+    'excused': (Icons.event_note, Renk.mavi),
+    'absent': (Icons.close, Renk.kirmizi),
+  };
+  @override
+  Widget build(BuildContext context) {
+    final (simge, renk) = gorunum[durum] ?? (Icons.remove, Renk.gri);
+    return Semantics(
+      label: M.yoklamaDurumlari[durum] ?? durum,
+      child: Container(width: boyut, height: boyut, decoration: BoxDecoration(color: renk, borderRadius: BorderRadius.circular(boyut * 0.32)), child: Icon(simge, size: boyut * 0.66, color: Colors.white)),
     );
   }
 }

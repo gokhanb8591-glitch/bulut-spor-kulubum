@@ -11,7 +11,7 @@ function range_fields(array $qy, int $maxDays): array {
 function r_calendar(array $u, array $qy): array {
     [$from, $to] = range_fields($qy, 62);
     $args = [$u['club_id'], $from, $to]; $staff = in_array($u['role'], ['admin', 'coach'], true);
-    $tr = q('SELECT t.id,t.group_id,g.name group_name,v.name venue_name,t.training_date,t.start_time,t.duration_minutes,t.status' . ($staff ? ',(SELECT COUNT(*) FROM attendance a WHERE a.club_id=t.club_id AND a.training_id=t.id) marked_count' : '') . '
+    $tr = q('SELECT t.id,t.group_id,g.name group_name,v.name venue_name,t.training_date,t.start_time,t.duration_minutes,t.status' . ($staff ? ',(SELECT COUNT(*) FROM attendance a WHERE a.club_id=t.club_id AND a.training_id=t.id) marked_count,' . REPLY_COUNT_SQL : '') . '
              FROM trainings t JOIN club_groups g ON g.club_id=t.club_id AND g.id=t.group_id LEFT JOIN venues v ON v.club_id=t.club_id AND v.id=t.venue_id
              WHERE t.club_id=? AND t.training_date BETWEEN ? AND ?' . visible_filter_sql($u, 't.group_id', $args) . ' ORDER BY t.training_date,t.start_time,t.id', $args)->fetchAll();
     return ['trainings' => $tr, 'matches' => match_rows($u, 'm.match_date BETWEEN ? AND ?', [$from, $to], 'm.match_date,m.start_time,m.id', 200)];
@@ -22,15 +22,17 @@ const DONE_SQL = "t.status IN ('completed','approved')";
 function r_stats(array $u, array $qy): array {
     need_role($u, 'admin', 'coach'); [$from, $to] = range_fields($qy, 366);
     $days = (int)round((strtotime($to) - strtotime($from)) / 86400) + 1;
-    $prevTo = date('Y-m-d', strtotime("$from -1 day")); $prevFrom = date('Y-m-d', strtotime("$from -$days days"));
+    // Sezon seçiliyse geçen sezonun aynı günleriyle, değilse aynı uzunluktaki önceki dönemle kıyaslanır.
+    $year = ($qy['compare'] ?? '') === 'year';
+    $prevTo = date('Y-m-d', strtotime($year ? "$to -1 year" : "$from -1 day")); $prevFrom = date('Y-m-d', strtotime($year ? "$from -1 year" : "$from -$days days"));
     $fetch = function (string $f, string $t) use ($u, $qy): array {
         $args = [$u['club_id'], $f, $t];
-        $sql = 'SELECT x.athlete_id,x.status,t.id training_id,t.group_id,g.name group_name,t.training_date,t.start_time,v.name venue_name,a.full_name,a.photo_path,a.is_active FROM attendance x
+        $sql = 'SELECT x.athlete_id,x.status,x.late_minutes,(SELECT r.reply FROM training_replies r WHERE r.club_id=x.club_id AND r.training_id=x.training_id AND r.athlete_id=x.athlete_id) reply,t.id training_id,t.group_id,g.name group_name,t.training_date,t.start_time,v.name venue_name,a.full_name,a.photo_path,a.is_active FROM attendance x
                 JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id JOIN club_groups g ON g.club_id=t.club_id AND g.id=t.group_id
                 JOIN athletes a ON a.club_id=x.club_id AND a.id=x.athlete_id LEFT JOIN venues v ON v.club_id=t.club_id AND v.id=t.venue_id
                 WHERE x.club_id=? AND t.training_date BETWEEN ? AND ? AND a.deleted_at IS NULL AND ' . DONE_SQL . group_filter_sql($u, 't.group_id', $args);
         if (!empty($qy['group_id'])) { $sql .= ' AND t.group_id=?'; $args[] = (int)$qy['group_id']; }
-        return q($sql . ' ORDER BY t.training_date', $args)->fetchAll();
+        return q($sql . ' ORDER BY t.training_date,t.start_time,t.id', $args)->fetchAll();
     };
     $tally = function (array $rows, callable $key): array {
         $o = [];
@@ -45,11 +47,59 @@ function r_stats(array $u, array $qy): array {
     foreach ($cur as $id => $x) $athletes[] = ['id' => (int)$id, 'full_name' => $x['row']['full_name'], 'group_name' => $x['row']['group_name'], 'photo_v' => photo_version($x['row']['photo_path']),
         'total' => $x['total'], 'present' => $x['present'], 'absent' => $x['absent'], 'excused' => $x['excused'], 'late' => $x['late'], 'rate' => $x['rate'], 'prev_rate' => $pre[$id]['rate'] ?? null];
     usort($athletes, fn($a, $b) => [$b['rate'], $b['total'], $a['full_name']] <=> [$a['rate'], $a['total'], $b['full_name']]);
+    $extra = stats_details($now, $fetch(date('Y-m-d', strtotime("$to -119 days")), $to), $athletes, !empty($qy['group_id']) || count(array_unique(array_column($now, 'group_id'))) === 1);
+    $args = [$u['club_id'], $from, min($to, date('Y-m-d', strtotime('-1 day')))];
+    $sql = "SELECT COUNT(*) FROM trainings t WHERE t.club_id=? AND t.training_date BETWEEN ? AND ? AND t.status='scheduled'" . group_filter_sql($u, 't.group_id', $args);
+    if (!empty($qy['group_id'])) { $sql .= ' AND t.group_id=?'; $args[] = (int)$qy['group_id']; }
+    $extra['missing_attendance'] = (int)q($sql, $args)->fetchColumn();
     $weeks = $tally($now, fn($r) => date('Y-m-d', strtotime($r['training_date'] . ' -' . ((int)date('N', strtotime($r['training_date'])) - 1) . ' days')));
     $slots = $tally($now, fn($r) => date('N', strtotime($r['training_date'])) . ' ' . $r['start_time']); uasort($slots, fn($a, $b) => $b['rate'] <=> $a['rate']);
     $all = fn(array $rows) => $rows ? $flat($tally($rows, fn() => ''))[0] : null;
     return ['date_from' => $from, 'date_to' => $to, 'summary' => $all($now), 'previous' => $all($old), 'training_count' => count(array_unique(array_column($now, 'training_id'))),
-        'weeks' => $flat($weeks), 'groups' => $flat($tally($now, fn($r) => $r['group_name'])), 'slots' => $flat($slots), 'venues' => $flat($tally($now, fn($r) => $r['venue_name'] ?? '-')), 'athletes' => $athletes];
+        'weeks' => $flat($weeks), 'groups' => $flat($tally($now, fn($r) => $r['group_name'])), 'slots' => $flat($slots), 'venues' => $flat($tally($now, fn($r) => $r['venue_name'] ?? '-')), 'athletes' => $athletes] + $extra;
+}
+const TREND_LAST = 8; const TREND_MIN_BEFORE = 5; const TREND_DROP = 25; const GRID_MAX = 40;
+function came(string $s): bool { return $s === 'present' || $s === 'late'; }
+/**
+ * İstatistiğin ayrıntıları. Dikkat gerektirenler: üst üste 3 ve fazla gelmeyen ya da (en az 4 idmanda) katılımı %60'ın altında olanlar.
+ * Düşüşe geçenler: son 8 yoklaması, önceki en çok 8 yoklamasına göre en az 25 puan düşenler ($long son 120 gündür).
+ */
+function stats_details(array $now, array $long, array &$athletes, bool $singleGroup): array {
+    $by = []; $longBy = []; $active = []; $sessions = []; $cells = [];
+    foreach ($now as $r) {
+        $by[$r['athlete_id']][] = $r; $active[$r['athlete_id']] = (int)$r['is_active'] === 1;
+        $sessions[$r['training_id']] = ['id' => (int)$r['training_id'], 'date' => $r['training_date'], 'time' => $r['start_time']]; $cells[$r['athlete_id']][$r['training_id']] = $r['status'];
+    }
+    foreach ($long as $r) $longBy[$r['athlete_id']][] = $r['status'];
+    $attention = []; $perfect = []; $declining = []; $sumUn = 0; $sumMin = 0; $sumTimed = 0;
+    foreach ($athletes as &$a) {
+        $marks = $by[$a['id']]; $streak = 0;
+        foreach (array_reverse($marks) as $m) { if (came($m['status'])) break; $streak++; }
+        $mins = array_filter(array_map('intval', array_column(array_filter($marks, fn($m) => $m['status'] === 'late'), 'late_minutes')));
+        $a['late_avg'] = $mins ? (int)round(array_sum($mins) / count($mins)) : null;
+        $a['unnotified'] = count(array_filter($marks, fn($m) => $m['status'] === 'absent' && $m['reply'] !== 'no'));
+        $a['streak_missed'] = $streak; $a['recent'] = array_column(array_slice($marks, -5), 'status');
+        $sumUn += $a['unnotified']; $sumMin += array_sum($mins); $sumTimed += count($mins);
+        if (!$active[$a['id']]) continue;
+        if ($streak >= 3 || ($a['total'] >= 4 && $a['rate'] < 60)) $attention[] = $a['id'];
+        elseif ($a['total'] >= 3 && $a['present'] + $a['late'] === $a['total']) $perfect[] = $a['id'];
+        if (in_array($a['id'], $attention, true)) continue;
+        $all = $longBy[$a['id']] ?? []; $last = array_slice($all, -TREND_LAST); $before = array_slice($all, -2 * TREND_LAST, -TREND_LAST);
+        if (count($last) < TREND_LAST || count($before) < TREND_MIN_BEFORE) continue;
+        $rate = fn(array $x) => (int)round(100 * count(array_filter($x, 'came')) / count($x));
+        if ($rate($before) - $rate($last) >= TREND_DROP) $declining[] = ['id' => $a['id'], 'before' => $rate($before), 'now' => $rate($last)];
+    }
+    unset($a);
+    usort($declining, fn($a, $b) => $b['before'] - $b['now'] <=> $a['before'] - $a['now']);
+    $grid = null;
+    // Çizelge farklı grupları yan yana koyunca okunmaz; tek grup seçiliyken verilir.
+    if ($singleGroup && $sessions) {
+        $sessions = array_slice(array_values($sessions), -GRID_MAX); $rows = [];
+        foreach ($athletes as $a) $rows[] = ['id' => $a['id'], 'full_name' => $a['full_name'], 'cells' => array_map(fn($s) => $cells[$a['id']][$s['id']] ?? null, $sessions)];
+        usort($rows, fn($a, $b) => strcmp($a['full_name'], $b['full_name']));
+        $grid = ['sessions' => $sessions, 'rows' => $rows];
+    }
+    return ['attention' => $attention, 'perfect' => $perfect, 'declining' => $declining, 'unnotified' => $sumUn, 'late_avg' => $sumTimed ? (int)round($sumMin / $sumTimed) : null, 'grid' => $grid];
 }
 
 /** Maç karnesi: kadroya girdiği ve oynanmış maçlar. */
@@ -60,6 +110,19 @@ function r_athlete_card(array $u, array $qy): array {
             WHERE s.club_id=? AND s.athlete_id=? AND m.status='played' ORDER BY m.match_date DESC,m.id DESC", [$u['club_id'], $a['id']])->fetchAll();
     $att = q('SELECT x.status,COUNT(*) n FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND ' . DONE_SQL . ' GROUP BY x.status', [$u['club_id'], $a['id']])->fetchAll(PDO::FETCH_KEY_PAIR);
     $out = ['matches' => array_slice($m, 0, 20), 'match_count' => count($m), 'points' => array_sum(array_map('intval', array_column($m, 'points'))), 'attendance' => array_map('intval', $att + ['present' => 0, 'late' => 0, 'absent' => 0, 'excused' => 0])];
+    // Son altı ayın katılımı ve son on idman
+    $rows = q('SELECT t.training_date,t.start_time,x.status,x.late_minutes FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND t.training_date>=? AND ' . DONE_SQL . ' ORDER BY t.training_date,t.start_time,t.id',
+        [$u['club_id'], $a['id'], date('Y-m-01', strtotime(date('Y-m-01') . ' -5 months'))])->fetchAll();
+    $months = [];
+    foreach ($rows as $r) { $k = substr($r['training_date'], 0, 7); $months[$k] ??= ['period' => $k, 'total' => 0, 'came' => 0]; $months[$k]['total']++; if (came($r['status'])) $months[$k]['came']++; }
+    $out['months'] = array_values($months); $out['recent'] = array_slice($rows, -10); $streak = 0;
+    foreach (array_reverse($rows) as $r) { if (!came($r['status'])) break; $streak++; }
+    $out['streak'] = $streak; $mins = array_filter(array_map('intval', array_column($rows, 'late_minutes'))); $out['late_avg'] = $mins ? (int)round(array_sum($mins) / count($mins)) : null;
+    // Çocuğun yoklamada olduğu idmanlarda bütün takımın katılım oranı; başka çocukların adı ya da kaydı verilmez.
+    $g = q("SELECT COUNT(*) n,COUNT(DISTINCT y.athlete_id) kisi,SUM(CASE WHEN y.status IN ('present','late') THEN 1 ELSE 0 END) came FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id
+            JOIN attendance y ON y.club_id=x.club_id AND y.training_id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND " . DONE_SQL, [$u['club_id'], $a['id']])->fetch();
+    // Çok küçük grupta ortalama, diğer çocuğun kaydını ele verir.
+    $out['group_rate'] = (int)$g['kisi'] >= 4 ? (int)round(100 * (int)$g['came'] / (int)$g['n']) : null;
     if ($u['role'] !== 'coach') $out['debt'] = r_dues_athlete($u, ['athlete_id' => $a['id']])['debt'];
     return $out;
 }
@@ -128,6 +191,8 @@ function r_athlete_erase(array $u, array $b): array {
         q("UPDATE dues_charges SET note='' WHERE club_id=? AND athlete_id=?", [$c, $id]);
         q("UPDATE dues_payments SET note='' WHERE club_id=? AND charge_id IN (SELECT id FROM dues_charges WHERE club_id=? AND athlete_id=?)", [$c, $c, $id]);
         q('DELETE FROM dues_exemptions WHERE club_id=? AND athlete_id=?', [$c, $id]);
+        q('DELETE FROM training_replies WHERE club_id=? AND athlete_id=?', [$c, $id]);
+        q("DELETE FROM notifications WHERE club_id=? AND kind='reply' AND ref_id=?", [$c, $id]);
         $p = (int)$a['parent_user_id'];
         if ($p) {
             // Bildirim metinlerinde çocuğun adı geçer.

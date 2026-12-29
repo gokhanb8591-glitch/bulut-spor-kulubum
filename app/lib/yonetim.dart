@@ -32,6 +32,10 @@ class KulupAyarSayfasi extends StatelessWidget {
         Alan('sibling_discount', M.kardesYuzde, tur: AlanTuru.sayi),
         Alan('dues_auto', M.otomatikAidat, tur: AlanTuru.anahtar),
         Alan('passive_after_days', M.pasifGun, tur: AlanTuru.sayi),
+        Alan('iban', M.ibanAlan),
+        Alan('iban_name', M.ibanAdi),
+        Alan('pay_note', M.odemeNotu),
+        Alan('contact_phone', M.iletisim),
       ],
       kaydet: (d) => api.istek('club', method: 'POST', govde: d),
     );
@@ -76,7 +80,7 @@ class SahalarSayfasi extends StatelessWidget {
     return formAc(
       context,
       baslik: M.sahalar,
-      alanlar: const [Alan('name', M.sahaAdi, zorunlu: true), Alan('is_active', M.aktif, tur: AlanTuru.anahtar)],
+      alanlar: const [Alan('name', M.sahaAdi, zorunlu: true), Alan('address', M.sahaAdresi), Alan('is_active', M.aktif, tur: AlanTuru.anahtar)],
       ilk: ilk ?? {'is_active': true},
       kaydet: (d) => api.istek('venues', method: 'POST', govde: d),
     );
@@ -90,6 +94,7 @@ class SahalarSayfasi extends StatelessWidget {
       ekle: (c) => _form(c, null),
       satir: (c, s, yenile) => ListTile(
         title: Text('${s['name']}'),
+        subtitle: '${s['address'] ?? ''}'.isEmpty ? null : Text('${s['address']}', maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: durumEtiketi(c, s),
         onTap: () async {
           if (await _form(c, s)) await yenile();
@@ -234,22 +239,4 @@ Future<bool> sporcuFormu(BuildContext context, Api api, Json? ilk) async {
     await sifreGoster(context, M.veliHesabiAcildi, '${sonuc['parent_initial_password']}');
   }
   return tamam;
-}
-
-class SporcuGecmisSayfasi extends StatelessWidget {
-  const SporcuGecmisSayfasi({super.key, required this.api, required this.sporcu});
-  final Api api;
-  final Json sporcu;
-  @override
-  Widget build(BuildContext context) {
-    return ListeSayfasi(
-      baslik: '${sporcu['full_name']} · ${M.yoklamaGecmisi}',
-      yukle: () async => jsonSatirlar((await api.istek('athlete-attendance', sorgu: {'athlete_id': '${sporcu['id']}'}))['rows']),
-      satir: (c, s, yenile) => ListTile(
-        leading: Icon(s['status'] == 'present' ? Icons.check_circle : (s['status'] == 'absent' ? Icons.cancel : Icons.info), color: s['status'] == 'present' ? Colors.green.shade700 : (s['status'] == 'absent' ? Colors.red.shade700 : Colors.orange.shade800)),
-        title: Text('${tarihGoster(s['training_date'])} · ${s['start_time']}'),
-        subtitle: Text('${M.yoklamaDurumlari['${s['status']}'] ?? s['status']}${'${s['note'] ?? ''}'.isEmpty ? '' : ' · ${s['note']}'}'),
-      ),
-    );
-  }
 }

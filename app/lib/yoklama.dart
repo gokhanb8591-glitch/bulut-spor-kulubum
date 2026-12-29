@@ -19,6 +19,9 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
   List<Json> _satirlar = [];
   final Map<String, String> _secim = {};
   final Map<String, String> _ilkSecim = {};
+  final Map<String, int> _dakika = {};
+  final Map<String, int> _ilkDakika = {};
+  String _ara = '';
   bool _mesgul = true;
   String? _hata;
 
@@ -45,10 +48,14 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
         _satirlar = jsonSatirlar(d['rows']);
         _secim.clear();
         _ilkSecim.clear();
+        _dakika.clear();
+        _ilkDakika.clear();
         for (final s in _satirlar) {
           if (s['status'] != null) {
             _secim['${s['athlete_id']}'] = '${s['status']}';
             _ilkSecim['${s['athlete_id']}'] = '${s['status']}';
+            final dk = int.tryParse('${s['late_minutes']}');
+            if (dk != null) _dakika['${s['athlete_id']}'] = _ilkDakika['${s['athlete_id']}'] = dk;
           }
         }
       });
@@ -62,9 +69,12 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
   List<Json> _kalemler({required bool yalnizDegisen}) {
     return [
       for (final e in _secim.entries)
-        if (!yalnizDegisen || _ilkSecim[e.key] != e.value) {'athlete_id': int.parse(e.key), 'status': e.value},
+        if (!yalnizDegisen || _degisti(e.key)) {'athlete_id': int.parse(e.key), 'status': e.value, if (e.value == 'late' && _dakika[e.key] != null) 'late_minutes': _dakika[e.key]},
     ];
   }
+
+  bool _degisti(String id) => _ilkSecim[id] != _secim[id] || (_secim[id] == 'late' && _ilkDakika[id] != _dakika[id]);
+  bool get _kaydedilmemis => _secim.keys.any(_degisti);
 
   Future<void> _calistir(Future<void> Function() is_, {String? mesaj}) async {
     setState(() {
@@ -113,6 +123,13 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
     }
   }
 
+  /// İşaretlenmemiş sporcuları "Geldi" yapar; velisi katılamayacak diyenleri hocaya bırakır.
+  void _kalanlariGeldi() => setState(() {
+        for (final s in _satirlar) {
+          if (s['reply'] != 'no') _secim.putIfAbsent('${s['athlete_id']}', () => 'present');
+        }
+      });
+
   static const _renkler = {'present': Renk.yesil, 'absent': Renk.kirmizi, 'excused': Renk.mavi, 'late': Renk.turuncu};
   static const _kisa = {'present': 'Geldi', 'absent': 'Gelmedi', 'excused': 'İzinli', 'late': 'Geç'};
 
@@ -142,7 +159,25 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
           Row(children: [
             Avatar(api: widget.api, id: s['athlete_id'], ad: '${s['full_name']}', surum: s['photo_v'], boyut: 60, sporcu: true, forma: s['jersey_no']),
             const SizedBox(width: 10),
-            Expanded(child: Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Renk.lacivert))),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Renk.lacivert)),
+                if (s['reply'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(s['reply'] == 'yes' ? Icons.thumb_up : Icons.thumb_down, size: 15, color: s['reply'] == 'yes' ? Renk.yesil : Renk.kirmizi),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          s['reply'] == 'yes' ? M.katilacak : '${M.katilamayacak}${'${s['reason'] ?? ''}'.isEmpty ? '' : ': ${s['reason']}'}',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: s['reply'] == 'yes' ? const Color(0xFF176B3F) : Renk.kirmizi),
+                        ),
+                      ),
+                    ]),
+                  ),
+              ]),
+            ),
             if (s['jersey_no'] != null) Text('#${s['jersey_no']}', style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 8),
@@ -170,6 +205,31 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
                 ),
               ),
           ]),
+          if (_secim[id] == 'late') ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              const Expanded(child: Text(M.kacDakika, style: TextStyle(color: Renk.gri, fontWeight: FontWeight.w600, fontSize: 13))),
+              if (_dakika[id] != null) Text('${_dakika[id]} dk', style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w900)),
+            ]),
+            const SizedBox(height: 6),
+            Row(children: [
+              for (final dk in const [5, 10, 15, 20, 30, 45])
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Material(
+                      color: _dakika[id] == dk ? Renk.turuncu : const Color(0xFFFFF1D6),
+                      borderRadius: BorderRadius.circular(10),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: !duzenlenebilir || _mesgul ? null : () => setState(() => _dakika[id] = dk),
+                        child: SizedBox(height: 40, child: Center(child: Text('$dk', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.lacivert)))),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ],
         ]),
       ),
     );
@@ -178,13 +238,22 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
   @override
   Widget build(BuildContext context) {
     final duzenlenebilir = _dogrudan || _duzeltme;
-    return Scaffold(
+    final liste = _satirlar.where((s) => kucukHarf('${s['full_name']}').contains(kucukHarf(_ara))).toList();
+    final evet = _satirlar.where((s) => s['reply'] == 'yes').length;
+    final hayir = _satirlar.where((s) => s['reply'] == 'no').length;
+    return PopScope(
+      canPop: !_kaydedilmemis,
+      onPopInvokedWithResult: (cikti, _) async {
+        if (cikti || !await onayIste(context, M.kaydedilmedi) || !context.mounted) return;
+        Navigator.pop(context);
+      },
+      child: Scaffold(
       body: Column(children: [
         UstBolum(
           brans: '${widget.api.brans['key'] ?? ''}',
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.vazgec),
+              IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.geri),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_idman.isEmpty ? '' : '${tarihGoster(_idman['training_date'])} · ${_idman['start_time']} · ${M.idmanDurumlari[_durum] ?? _durum}', style: const TextStyle(color: Renk.acikMavi, fontSize: 13)),
@@ -192,6 +261,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
                 ]),
               ),
             ]),
+            if (evet + hayir > 0) Padding(padding: const EdgeInsets.only(left: 12, top: 6), child: Text(M.yanitOzeti(evet, hayir, _satirlar.length - evet - hayir), style: const TextStyle(color: Renk.turuncu, fontWeight: FontWeight.w700, fontSize: 13))),
             const SizedBox(height: 12),
             Row(children: [
               _sayac('present', const Color(0xFF6EE0A0)),
@@ -206,7 +276,21 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), children: [
             if (_hata != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             if (!_mesgul && _satirlar.isEmpty && _hata == null) const Padding(padding: EdgeInsets.all(16), child: Text(M.kayitYok)),
-            for (final s in _satirlar) _satir(s, duzenlenebilir),
+            if (_satirlar.length > 5) ...[
+              TextField(onChanged: (v) => setState(() => _ara = v), decoration: const InputDecoration(hintText: M.ara, prefixIcon: Icon(Icons.search), isDense: true)),
+              const SizedBox(height: 10),
+            ],
+            if (_dogrudan && _satirlar.any((s) => s['reply'] != 'no' && !_secim.containsKey('${s['athlete_id']}')))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: Renk.yesil, side: const BorderSide(color: Renk.yesil), minimumSize: const Size(64, 48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  onPressed: _mesgul ? null : _kalanlariGeldi,
+                  icon: const Icon(Icons.done_all),
+                  label: const Text(M.kalanlariGeldi, style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+            for (final s in liste) _satir(s, duzenlenebilir),
             if (widget.yonetici && _durum == 'scheduled')
               TextButton(
                 onPressed: _mesgul
@@ -248,6 +332,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
             ),
           ),
       ]),
+      ),
     );
   }
 }

@@ -44,4 +44,19 @@ Future<void> _ac(BuildContext context, Uri adres) async {
 }
 
 Future<void> telefonAc(BuildContext context, String tel) => _ac(context, Uri(scheme: 'tel', path: '+${uluslararasiNo(tel)}'));
-Future<void> whatsappAc(BuildContext context, String tel) => _ac(context, Uri.https('wa.me', '/${uluslararasiNo(tel)}'));
+Future<void> whatsappAc(BuildContext context, String tel, {String? metin}) => _ac(context, Uri.https('wa.me', '/${uluslararasiNo(tel)}', metin == null ? null : {'text': metin}));
+
+/// Yol tarifi adresi. Başlangıç verilmez; harita telefonun bulunduğu yerden başlatır.
+/// [adres] haritadan kopyalanan bağlantıysa doğrudan o, "enlem,boylam" ise yalnız o, yazılı adresse saha adıyla birlikte aranır.
+Uri yolTarifiAdresi(String ad, String adres) {
+  final a = adres.trim();
+  if (a.startsWith('https://')) {
+    final u = Uri.tryParse(a);
+    if (u != null && u.host.isNotEmpty) return u;
+  }
+  final konum = RegExp(r'^-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$').hasMatch(a);
+  final hedef = konum ? a.replaceAll(' ', '') : [ad.trim(), a].where((x) => x.isNotEmpty).join(', ');
+  return Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': hedef, 'travelmode': 'driving'});
+}
+
+Future<void> yolTarifiAc(BuildContext context, String ad, String adres) => _ac(context, yolTarifiAdresi(ad, adres));

@@ -218,7 +218,7 @@ class M {
   static const haftaninIdmanlari = 'Bu haftanın idmanları';
   // İstatistik
   static const istatistik = 'İstatistik';
-  static const donemler = {'30': 'Son 30 gün', '90': 'Son 3 ay', '180': 'Son 6 ay', '365': 'Son 1 yıl'};
+  static const donemler = {'30': 'Son 30 gün', '90': 'Son 3 ay', '180': 'Son 6 ay', 'sezon': 'Bu sezon', '365': 'Son 1 yıl'};
   static const katilimOrani = 'Katılım oranı';
   static const oncekiDonem = 'önceki döneme göre';
   static const puan = 'puan';
@@ -260,7 +260,7 @@ class M {
   static const logoKaldir = 'Logoyu kaldır';
   static const hizliIslem = 'Kısayollar';
   static const ornekDoldur = 'Örnek verileri yükle';
-  static const ornekAciklama = 'Boş duran maç, haber, aidat ve kasa bölümleri uydurma kayıtlarla dolar.';
+  static const ornekAciklama = 'Boş duran bölümler (maç, haber, aidat, kasa, yoklama geçmişi, veli yanıtları) uydurma kayıtlarla dolar.';
   static const buAyAidat = 'Bu ayın aidatı';
   static const uygulama = 'Kulüp';
   // Kulüp
@@ -315,4 +315,99 @@ class M {
   static const duzeltmeGonderildi = 'Düzeltme isteği yöneticiye gönderildi.';
   static const degisiklikYok = 'Değişiklik yapmadınız.';
   static const isteyen = 'İsteyen';
+  // Velinin çocuk kartı
+  static const siradakiIdman = 'Sıradaki idman';
+  static const idmanlar = 'İdmanlar';
+  static const hoca = 'Hoca';
+  static const katilacak = 'Katılacak';
+  static const katilamayacak = 'Katılamayacak';
+  static const yanit = 'Yanıt';
+  static const yanitiniz = 'Yanıtınız';
+  static const yanitYok = 'Yanıt yok';
+  static const yanitBekliyor = 'Henüz yanıt vermediniz, birini seçin.';
+  static const yanitKapandi = 'Bu idman için yanıt süresi kapandı.';
+  static const yanitNot = 'Yanıtınız hocanın hazırlığı içindir. Gerçek yoklamayı hoca alır.';
+  static const mazeret = 'Mazeret';
+  static const mazeretBaslik = 'Neden katılamayacak?';
+  static const mazeretAciklama = 'Mazereti hoca ve kulüp yönetimi görür.';
+  static const mazeretler = ['Hasta', 'Okul / sınav', 'Tatil / şehir dışı', 'Sakatlık', 'Aile programı'];
+  static const mazeretYaz = 'Başka bir neden yaz';
+  static const mazeretGelmezse = 'Mazeret (katılamayacaksa)';
+  static const aralikYanit = 'Tarih Aralığına Yanıt Ver';
+  static const aralikAciklama = 'Seçtiğiniz günler arasındaki bütün idmanlara aynı yanıt verilir. En fazla 60 gün.';
+  static const ilkGun = 'İlk gün';
+  static const sonGun = 'Son gün';
+  static const yolTarifi = 'Yol tarifi';
+  static const sahaYok = 'Saha henüz belirtilmedi';
+  static const idmanPlanlanmadi = 'Planlanmış idman yok.';
+  static const kadrodaKisa = 'Kadroda';
+  static const buAyYoklamaYok = 'Bu ay henüz yoklama alınmadı';
+  static String buAyKatildi(int toplam, int gelen) => 'Bu ay $toplam idmanın $gelen tanesine katıldı';
+  static String sonIdmanlar(int n) => 'Son $n idman';
+  static const aidatBorcuYok = 'Aidat borcu yok';
+  static const gecikenAidat = 'Geciken aidat';
+  static const odenecekAidat = 'Ödenmemiş aidat';
+  static const pasifNot = 'Sporcu kaydı pasif. Bilgi için kulüple görüşün.';
+  static const digerIdmanlar = 'Diğer idmanlar';
+  static const tumBilgiler = 'Tüm bilgiler';
+  // Ödeme bilgisi
+  static const ode = 'Öde';
+  static const iban = 'IBAN';
+  static const alici = 'Alıcı';
+  static const ibanKopyala = 'IBAN\'ı Kopyala';
+  static const ibanKopyalandi = 'IBAN kopyalandı.';
+  static const kulubeYaz = 'Kulübe WhatsApp\'tan Yaz';
+  static String odemeMesaji(String ad) => 'Merhaba, $ad için aidat ödemesi hakkında yazıyorum.';
+  static const ibanAlan = 'IBAN (velinin ödeme ekranında görünür)';
+  static const ibanAdi = 'Hesap sahibi';
+  static const odemeNotu = 'Ödeme notu (ör. Açıklamaya sporcunun adını yazın)';
+  static const iletisim = 'WhatsApp telefonu (veliler yazabilir)';
+  static const sahaAdresi = 'Adres, konum ya da haritadan kopyalanan bağlantı';
+  // Yoklama
+  static const yoklamalar = 'Yoklamalar';
+  static const alinmadi = 'Alınmadı';
+  static const alindi = 'Alındı';
+  static const yarimKaldi = 'Yarım kaldı';
+  static const bitmedi = 'Henüz bitmedi';
+  static const hepsiAlinmis = 'Bütün idmanların yoklaması alınmış.';
+  static const dahaEskiIdman = 'Daha eski idmanları göster';
+  static const kalanlariGeldi = 'Kalanları Geldi Yap';
+  static const kacDakika = 'Kaç dakika geç geldi?';
+  static String sporcudanAy(int toplam, int gelen) => '$toplam idmandan $gelen katılım';
+  static String sporcudanGeldi(int toplam, int gelen) => '$toplam sporcudan $gelen geldi';
+  static String yanitOzeti(int evet, int hayir, int yok) => '$evet katılacak · $hayir katılamayacak · $yok yanıtsız';
+  static const kaydedilmedi = 'İşaretler kaydedilmedi. Yine de çıkılsın mı?';
+  // İstatistik
+  static String yoklamasizUyari(int n) => 'Bu dönemde $n idmanın yoklaması girilmemiş. Oranlara katılmazlar.';
+  static String grupOrtalamasi(int n) => 'Grubun ortalaması %$n';
+  static const habersiz = 'habersiz';
+  static const gecenSezon = 'geçen sezonun aynı günlerine göre';
+  static const dikkat = 'Dikkat gerektirenler';
+  static const dikkatAciklama = 'Üst üste 3 ve daha fazla idmana gelmeyen ya da katılımı %60\'ın altında kalan sporcular.';
+  static const dususAciklama = 'Son 8 idmandaki katılımı, önceki 8 idmana göre en az 25 puan düşenler.';
+  static const hicKacirmayan = 'Hiç kaçırmayanlar';
+  static const cizelge = 'Yoklama çizelgesi';
+  static const cizelgeAciklama = 'En yeni idman sağda. Tarihe dokununca o idmanın yoklaması açılır.';
+  static const cizelgeGrup = 'Yoklama çizelgesi için yukarıdan bir grup seçin.';
+  static String ustUste(int n) => 'üst üste $n kez gelmedi';
+  static const ortalama = 'ortalama';
+  static const once = 'önceki';
+  static const ortGec = 'ort. gecikme';
+  static String seri(int n) => 'Üst üste $n idmana geldi';
+  static const aylaraGore = 'Aylara göre katılım';
+  static const butunIdmanlar = 'Bütün idmanlar';
+  // Toplu aidat ve pasif kuralı
+  static const topluAl = 'Birkaç Ayı Birlikte Al';
+  static const aylariSec = 'Tahsil edilecek ayları işaretleyin';
+  static const tahsilEt = 'Tahsil Et';
+  static const pasifeDusecekler = 'Pasife Düşecekler';
+  static const kuralDisi = 'Kural Dışı';
+  static const pasifeDusmesin = 'Pasife düşmesin';
+  static const pasifKurali = 'Pasif kuralını yeniden uygula';
+  static const kuralDisiYok = 'Kural dışı sporcu yok. Bir sporcunun aidat sayfasındaki menüden "Pasife düşmesin" seçebilirsiniz.';
+  static const pasifKapali = 'Pasif kuralı kapalı. Kulüp ayarlarından gün sınırı girince burada görünürler.';
+  static const riskYok = 'Aidat borcu yüzünden pasife düşecek sporcu yok.';
+  static const sinirAsti = 'Gün sınırını aştı';
+  static String sinirTarihi(String t) => 'Ödenmezse $t günü sınırı aşar';
+  static const ay = 'ay';
 }

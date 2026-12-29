@@ -44,7 +44,10 @@ class IdmanKarti extends StatelessWidget {
               Text('${idman['group_name']} · ${M.idman}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
               Text([if (tarihli) gunTarih(idman['training_date']), if (idman['venue_name'] != null) '${idman['venue_name']}', '${idman['duration_minutes']} dk'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
               const SizedBox(height: 6),
-              Etiket(_etiket),
+              Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Etiket(_etiket),
+                if (onTap != null && '${idman['status']}' == 'scheduled' && (int.tryParse('${idman['reply_yes']}') ?? 0) + (int.tryParse('${idman['reply_no']}') ?? 0) > 0) YanitSayilari(evet: '${idman['reply_yes']}', hayir: '${idman['reply_no']}'),
+              ]),
             ]),
           ),
           if (onTap != null) const Icon(Icons.chevron_right, color: Renk.gri),
@@ -52,6 +55,20 @@ class IdmanKarti extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Velilerin yanıtları: yeşil katılacak, kırmızı katılamayacak sayısı.
+class YanitSayilari extends StatelessWidget {
+  const YanitSayilari({super.key, required this.evet, required this.hayir});
+  final String evet;
+  final String hayir;
+  Widget _bir(IconData simge, String sayi, Color renk) => Row(mainAxisSize: MainAxisSize.min, children: [Icon(simge, size: 16, color: renk), const SizedBox(width: 3), Text(sayi, style: TextStyle(color: renk, fontWeight: FontWeight.w800, fontSize: 13))]);
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '$evet ${M.katilacak}, $hayir ${M.katilamayacak}',
+        excludeSemantics: true,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [_bir(Icons.thumb_up, evet, Renk.yesil), const SizedBox(width: 10), _bir(Icons.thumb_down, hayir, Renk.kirmizi)]),
+      );
 }
 
 /// Haftalık takvim: üstte günler, altta seçilen günün idman ve maçları.
