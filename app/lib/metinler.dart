@@ -54,7 +54,7 @@ class M {
   static const bransAciklama = 'Kulübünüzün lisansındaki branşlar. Her branşın grupları, sporcuları ve maçları ayrıdır.';
   static String bransKullan(String ad) => '$ad ile devam et';
   static String bransSecildi(String ad) => '$ad branşına geçtiniz.';
-  static const lisansNotu = 'Yeni branş ya da daha çok giriş hakkı için bizimle iletişime geçin.';
+  static const lisansNotu = 'Yeni branş ya da ek paket için bizimle iletişime geçin.';
   static String lisansBitis(String gun) => 'Lisans bitişi: $gun';
   static const lisansSuresiz = 'Süresiz lisans';
   static const hakSporcu = 'Sporcu girişi';
@@ -80,7 +80,7 @@ class M {
   static const sporcuKodAciklama = 'Sporcu kendi telefonundan idmanlarını, maçlarını ve katılımını görür. Aidat ve borç bilgisi gösterilmez.';
   static const sifremiUnuttum = 'Şifremi unuttum';
   static const unuttumAciklama = 'Kulübünüzün yöneticisinden yeni bir giriş kodu isteyin, sonra "Giriş kodum var"a dokunup kodu yazın. Kulübün yöneticisiyseniz kodu bizden isteyin.';
-  static const veliHakkiDolu = 'Sporcu kaydedildi. Bu branşta veli giriş hakkınız dolu olduğu için veli hesabı açılmadı.';
+  static const veliHakkiDolu = 'Sporcu kaydedildi. Bu branşta veli giriş hakkınız dolu olduğu için veli hesabı açılmadı. Yeni veli için ek paket alın.';
   static const veliGozuyle = 'Veli gözüyle gör';
   static const hocaGozuyle = 'Hoca gözüyle gör';
   static const digerEkranlar = 'Diğer ekranlar';

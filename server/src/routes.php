@@ -601,7 +601,7 @@ function r_home(array $u): array {
         'news' => news_rows($u, '1=1', [], 3), 'unread' => unread_count($u), 'week' => r_calendar($u, ['date_from' => $today, 'date_to' => date('Y-m-d', strtotime('+6 days'))])['trainings']];
     if ($u['role'] === 'admin') {
         dues_auto($u); $d = r_dues($u, []);
-        $out['dues'] = $d['summary'] + ['missing' => $d['missing']];
+        $out['dues'] = $d['summary'] + ['missing' => $d['missing']]; $out['license_warnings'] = license_warnings($u['club_id']);
         $out['is_demo'] = q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() === 'ornek' && (!q('SELECT 1 FROM dues_charges WHERE club_id=?', [$u['club_id']])->fetchColumn() || !q('SELECT 1 FROM training_replies WHERE club_id=?', [$u['club_id']])->fetchColumn());
     }
     if (is_family($u)) { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); return $out; }

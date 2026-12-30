@@ -44,9 +44,20 @@ function license_guard(array $u, callable $fn): mixed {
         if (App::$pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') q('SELECT id FROM clubs WHERE id=? FOR UPDATE', [$u['club_id']]);
         $once = license_usage($u['club_id']); $r = $fn(); $sonra = license_usage($u['club_id']);
         foreach (license_sports($u['club_id']) as $k => $limits) foreach ($limits as $rol => $limit)
-            if ($limit !== null && $sonra[$k][$rol] > $limit && $sonra[$k][$rol] > ($once[$k][$rol] ?? 0)) fail(SPORTS[$k]['label'] . " branşında $limit " . SEAT_ROLES[$rol] . ' hakkınız dolu. Lisansınızı yükseltin ya da kullanılmayan bir hesabı kapatın.', 409);
+            if ($limit !== null && $sonra[$k][$rol] > $limit && $sonra[$k][$rol] > ($once[$k][$rol] ?? 0)) fail(SPORTS[$k]['label'] . " branşında $limit " . SEAT_ROLES[$rol] . ' hakkınız dolu. Yeni kişi eklemek için ek paket alın ya da kullanılmayan bir hesabı kapatın.', 409);
         return $r;
     });
+}
+/** Dolan ve dolmak üzere olan (onda dokuzu kullanılan) giriş hakları, yöneticinin ana sayfası için. */
+function license_warnings(int $clubId): array {
+    $usage = license_usage($clubId); $out = [];
+    foreach (license_sports($clubId) as $k => $limits) foreach ($limits as $rol => $limit) {
+        $n = $usage[$k][$rol];
+        if (!$limit || $n < $limit * 0.9) continue; // null sınırsız, 0 bu rol hiç alınmamış demektir.
+        $out[] = ['sport' => $k, 'role' => $rol, 'full' => $n >= $limit ? 1 : 0,
+            'text' => SPORTS[$k]['label'] . ': ' . SEAT_ROLES[$rol] . " giriş hakkı $n / $limit. " . ($n >= $limit ? 'Sınır doldu, yeni kişi için ek paket alın.' : 'Sınıra yaklaştınız.')];
+    }
+    return $out;
 }
 /** Lisansı yazar. $sports: anahtar => [parent, athlete, coach] sınırları. Kulübün kayıtlarına dokunmaz. */
 function license_apply(int $clubId, array $sports, bool $active, ?string $until): void {

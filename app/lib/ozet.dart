@@ -232,6 +232,19 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
                 SayiKutusu(sayi: ist['month_rate'] == null ? '-' : '%${ist['month_rate']}', etiket: M.aylikKatilim, onTap: () => _git(IstatistikSayfasi(api: api, yonetici: yonetici))),
                 SayiKutusu(sayi: '${ist['athletes'] ?? '-'}', etiket: M.sporcu, onTap: () => widget.sekmeAc?.call(api.bransMetni('roster_label', M.kadro))),
               ]),
+            if (yonetici)
+              for (final u in jsonSatirlar(_veri['license_warnings']))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Kart(
+                    renk: Renk.turuncuZemin,
+                    child: Row(children: [
+                      Icon(jsonEvet(u['full']) ? Icons.error_outline_rounded : Icons.info_outline_rounded, color: Renk.koyuTuruncu),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('${u['text']}', style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi, height: 1.35))),
+                    ]),
+                  ),
+                ),
             if (yonetici && bekleyen > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 10),

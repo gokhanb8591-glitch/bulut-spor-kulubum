@@ -551,6 +551,9 @@ $kapali = [call('GET', 'match', ['id' => $fm], [], $B), call('GET', 'athlete-car
 check('yetkisi kalkan branşa yönetici, veli ve sporcu ulaşamaz: ' . implode(',', array_column($kapali, 0)), $chF > 0 && !array_filter($kapali, fn($r) => !in_array($r[0], [403, 404], true)));
 check('yetkisi kalkan branş listelerde yok, bakılan branş kendiliğinden değişir', $me($B)['sport']['key'] === 'basketball' && !in_array($fid, $idsA(handle('GET', 'athletes', [], [], $B)['rows']), true) && !handle('GET', 'athletes', [], [], $pF)['rows'] && !handle('GET', 'home', [], [], $sp)['children'] && !in_array('U12 Futbol', array_column(handle('GET', 'groups', ['all' => 1], [], $B)['rows'], 'name'), true));
 $ac($clubB, ['basketball' => $sinirsiz, 'football' => $sinirsiz]);
+$uy = fn(int $sinir) => (function () use ($ac, $clubB, $sinirsiz, $sinir, $B) { $ac($clubB, ['basketball' => $sinirsiz, 'football' => ['parent' => $sinir, 'athlete' => 0, 'coach' => null]]); return array_map(fn($x) => [$x['role'], $x['full']], handle('GET', 'home', [], [], $B)['license_warnings']); })();
+check('dolan hak yöneticiye bildirilir, boş, sınırsız ve sıfır hak bildirilmez', $uy(1) === [['parent', 1]] && $uy(2) === []); check('hoca ve veli lisans uyarısı görmez', !isset(handle('GET', 'home', [], [], $coachB)['license_warnings']) && !isset(handle('GET', 'home', [], [], $pF)['license_warnings']));
+$ac($clubB, ['basketball' => $sinirsiz, 'football' => $sinirsiz]);
 q('UPDATE clubs SET color_primary=?,color_secondary=? WHERE id=?', [...SPORTS['basketball']['colors'], $clubB]); check('veli çocuğunun branşının rengini görür', $renk($pF) === SPORTS['football']['colors']);
 check('yetki geri gelince kayıtlar aynen durur', count(handle('GET', 'athletes', [], [], $pF)['rows']) === 2 && call('GET', 'athlete-card', ['id' => $fid], [], $B)[0] === 200);
 // Süre ve kapatma
