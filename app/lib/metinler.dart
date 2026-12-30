@@ -108,6 +108,7 @@ class M {
   static const cocugunuzunTakimi = 'Çocuğunuzun takımı';
   static const kulubunMaclari = 'Kulübün sıradaki maçları';
   static const kulubunYarislari = 'Kulübün sıradaki programı';
+  static const cocukYok = 'Hesabınıza bağlı sporcu görünmüyor. Bilgi için kulüple görüşün.';
   static const yok = 'Yok';
   static const gecikenKisa = 'Geciken';
   static const seriKisa = 'üst üste';

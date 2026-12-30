@@ -527,69 +527,70 @@ class CocukSecici extends StatelessWidget {
   }
 }
 
-/// Kulübün sıradaki maçları: yana kayan kartlar, altında hangi kartta olunduğunu gösteren noktalar.
-class MacSeridi extends StatefulWidget {
+/// Kulübün sıradaki maçları, her biri tek başına görünen kartlarda.
+class MacSeridi extends StatelessWidget {
   const MacSeridi({super.key, required this.api, required this.maclar, required this.kulupAdi, required this.ac});
   final Api api;
   final List<Json> maclar;
   final String kulupAdi;
   final void Function(Json) ac;
   @override
-  State<MacSeridi> createState() => _MacSeridiState();
+  Widget build(BuildContext context) => KartSeridi([
+        for (final m in maclar) BuyukMacKarti(api: api, mac: m, kulupAdi: kulupAdi, onTap: m['own'] == null || jsonEvet(m['own']) ? () => ac(m) : null),
+      ]);
 }
 
-class _MacSeridiState extends State<MacSeridi> {
-  final _kaydirma = ScrollController();
+/// Yana kaydırınca sıradakine geçen tam genişlikte kartlar. Yandaki kartların kenarı görünmez; altındaki noktalar kaçıncı kartta olunduğunu gösterir.
+class KartSeridi extends StatefulWidget {
+  const KartSeridi(this.kartlar, {super.key});
+  final List<Widget> kartlar;
+  @override
+  State<KartSeridi> createState() => _KartSeridiState();
+}
+
+class _KartSeridiState extends State<KartSeridi> {
   int _no = 0;
 
   @override
-  void dispose() {
-    _kaydirma.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final maclar = widget.maclar;
-    final tek = maclar.length == 1;
-    const ara = 12.0;
-    final en = MediaQuery.sizeOf(context).width - (tek ? 32 : 52);
+    final kartlar = widget.kartlar;
+    final en = MediaQuery.sizeOf(context).width;
+    // Yandaki kartın gölgesi de ekrana taşmasın.
+    const ara = 24.0;
+    final secili = _no.clamp(0, kartlar.length - 1);
     return Column(children: [
       NotificationListener<ScrollNotification>(
         onNotification: (n) {
-          final sonda = n.metrics.pixels >= n.metrics.maxScrollExtent - 2;
-          final no = sonda ? maclar.length - 1 : (n.metrics.pixels / (en + ara)).round().clamp(0, maclar.length - 1);
+          final no = (n.metrics.pixels / (en + ara)).round().clamp(0, kartlar.length - 1);
           if (no != _no) setState(() => _no = no);
           return true;
         },
         child: SingleChildScrollView(
-          controller: _kaydirma,
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
           physics: _KartKartKay(en + ara),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (final (i, m) in maclar.indexed) ...[
+              for (final (i, k) in kartlar.indexed) ...[
                 if (i > 0) const SizedBox(width: ara),
-                SizedBox(width: en, child: BuyukMacKarti(api: widget.api, mac: m, kulupAdi: widget.kulupAdi, onTap: m['own'] == null || jsonEvet(m['own']) ? () => widget.ac(m) : null)),
+                SizedBox(width: en, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: k)),
               ],
             ]),
           ),
         ),
       ),
-      if (!tek)
+      if (kartlar.length > 1)
         Padding(
           padding: const EdgeInsets.only(top: 14),
           child: ExcludeSemantics(
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < maclar.length; i++)
+              for (var i = 0; i < kartlar.length; i++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  width: i == _no ? 20 : 7,
+                  width: i == secili ? 20 : 7,
                   height: 7,
                   margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(color: i == _no ? Renk.ana : Renk.acik(Renk.ana, 0.72), borderRadius: BorderRadius.circular(4)),
+                  decoration: BoxDecoration(color: i == secili ? Renk.ana : Renk.acik(Renk.ana, 0.72), borderRadius: BorderRadius.circular(4)),
                 ),
             ]),
           ),
@@ -625,21 +626,7 @@ class HaberSeridi extends StatelessWidget {
   final List<Json> haberler;
   final void Function(Json) ac;
   @override
-  Widget build(BuildContext context) {
-    final en = MediaQuery.sizeOf(context).width;
-    if (haberler.length == 1) return Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: BuyukHaberKarti(api: api, haber: haberler.first, onTap: () => ac(haberler.first)));
-    return SizedBox(
-      height: 234,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: haberler.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => SizedBox(width: (en * 0.76).clamp(220, 340).toDouble(), child: BuyukHaberKarti(api: api, haber: haberler[i], onTap: () => ac(haberler[i]))),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => KartSeridi([for (final h in haberler) BuyukHaberKarti(api: api, haber: h, bosluk: 0, onTap: () => ac(h))]);
 }
 
 /// Yöneticinin veli ya da hoca gözüyle bakma kartı.

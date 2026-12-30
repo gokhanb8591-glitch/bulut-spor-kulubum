@@ -61,14 +61,17 @@ String haberAltYazi(Json h) => '${neZaman(h['created_at'])} · ${h['group_name']
 
 /// Büyük fotoğraflı haber kartı; başlık görselin üstünde.
 class BuyukHaberKarti extends StatelessWidget {
-  const BuyukHaberKarti({super.key, required this.api, required this.haber, required this.onTap});
+  const BuyukHaberKarti({super.key, required this.api, required this.haber, required this.onTap, this.bosluk = 14});
+
+  /// Altındaki boşluk.
+  final double bosluk;
   final Api api;
   final Json haber;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.only(bottom: bosluk),
       child: Material(
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,

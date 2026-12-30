@@ -195,7 +195,7 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
               ),
             if (veli) ...[
               const SizedBox(height: 16),
-              if (!_mesgul && _hata == null && cocuklar.isEmpty) const Kart(child: Text(M.kayitYok, style: TextStyle(color: Renk.gri))),
+              if (!_mesgul && _hata == null && cocuklar.isEmpty) const Kart(child: Text(M.cocukYok, style: TextStyle(color: Renk.gri))),
               // Hep tek kart görünür; birden çok çocukta üstteki adlardan geçilir.
               if (cocuklar.length > 1) CocukSecici(api: api, cocuklar: cocuklar, secili: '${secili['id']}', sec: (id) => setState(() => _cocuk = id)),
               if (secili.isNotEmpty) CocukKarti(key: ValueKey('cocuk_${secili['id']}'), api: api, cocuk: secili, kardesler: [for (final c in cocuklar) if (c != secili) c], yenile: _yukle),
