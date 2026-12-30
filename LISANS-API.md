@@ -1,6 +1,6 @@
 # Lisans bağlantısı: WebFabrik paneli ↔ Bulut Spor Kulübüm sunucusu
 
-Kulübün hangi branşlara yetkisi olduğunu, her branşta en çok kaç sporcu olabileceğini ve lisansın bitiş gününü WebFabrik paneli belirler. Fiyatı panel hesaplar; bu uygulama fiyat bilmez ve göstermez. Telefon panele bağlanmaz, yalnız kulüp sunucusu bağlanır.
+Kulübün hangi branşlara yetkisi olduğunu, her branşta en çok kaç veli, sporcu ve hocanın giriş yapabileceğini ve lisansın bitiş gününü WebFabrik paneli belirler. Fiyatı panel hesaplar; bu uygulama fiyat bilmez ve göstermez. Telefon panele bağlanmaz, yalnız kulüp sunucusu bağlanır.
 
 ## İstek (sunucudan panele)
 
@@ -13,14 +13,15 @@ Başlıklar: `Content-Type: application/json`, `X-WF-Key: <sunucu anahtarı>` (p
   "club": { "code": "ornek", "name": "Örnek Gençlik Spor Kulübü" },
   "catalog": [ { "key": "football", "label": "Futbol" }, { "key": "tennis", "label": "Tenis" } ],
   "usage": [
-    { "sport": "football", "users": 42, "athletes": 42, "coaches": 3, "parents": 37 },
-    { "sport": "tennis", "users": 12, "athletes": 12, "coaches": 1, "parents": 11 }
+    { "sport": "football", "parent": 87, "athlete": 41, "coach": 12, "members": 96 },
+    { "sport": "tennis", "parent": 11, "athlete": 0, "coach": 1, "members": 14 }
   ]
 }
 ```
 
 - `catalog`: uygulamanın tanıdığı bütün branşlar. Panel branş listesini buradan doldurur, elle yazmaz.
-- `usage[].users`: sınırla karşılaştırılan ve ücretlendirilen sayı. Şu an o branşın gruplarındaki aktif sporcu sayısıdır. `coaches` ve `parents` yalnız bilgi içindir; aynı kişi iki branşta birden sayılabilir.
+- `usage[].parent`, `athlete`, `coach`: o branşta giriş hakkı kullanan aktif hesap sayısı (veli, sporcu, hoca). Sınırla karşılaştırılan ve ücretlendirilen sayılar bunlardır. İki branşta yeri olan kişi iki branşta da sayılır. Yönetici sayılmaz.
+- `usage[].members`: kayıtlı aktif sporcu sayısı. Hesap açılmasa da sayılır, yalnız bilgi içindir.
 - Kişi adı, telefon ya da başka kişisel veri gönderilmez.
 
 ## Yanıt (200)
@@ -32,8 +33,8 @@ Başlıklar: `Content-Type: application/json`, `X-WF-Key: <sunucu anahtarı>` (p
   "active": true,
   "until": 1830290399000,
   "sports": [
-    { "key": "football", "userLimit": 50 },
-    { "key": "tennis", "userLimit": null }
+    { "key": "football", "limits": { "parent": 100, "athlete": 50, "coach": 20 } },
+    { "key": "tennis", "limits": { "parent": 40, "athlete": 0, "coach": null } }
   ]
 }
 ```
@@ -42,7 +43,7 @@ Başlıklar: `Content-Type: application/json`, `X-WF-Key: <sunucu anahtarı>` (p
 - `active`: `false` ise kulüp uygulamayı kullanamaz. Kayıtlar silinmez.
 - `until`: bitiş anı, milisaniye. `null` ise süresiz. Geçmişse kulüp kapanır, uzatılınca kendiliğinden açılır.
 - `sports`: yetkili branşların tamamı. Listede olmayan branşa kulüpte kimse ulaşamaz; o branşın kayıtları silinmez, yetki geri verilince aynen görünür.
-- `userLimit`: o branşta en çok aktif sporcu. `null` ise sınırsız. Sınır düşürülürse var olan sporcular kalır, yenisi eklenemez.
+- `limits`: o branşta en çok kaç veli, sporcu ve hoca hesabı açılabileceği. Üç alan da yazılmalıdır. `null` sınırsız, `0` hiç demektir. Eksik ya da bozuk yanıtta sunucu elindeki yetkiyi değiştirmez. Sınır düşürülürse var olan hesaplar çalışır, yenisi açılamaz.
 
 Hatalar panelin var olan biçimindedir: `{"ok":false,"hata":{"kod":"...","mesaj":"..."}}`. Yanlış anahtar 401, hız sınırı 429.
 
@@ -52,9 +53,13 @@ Kulüpte uygulama kullanıldıkça en çok 15 dakikada bir; yönetici Branş say
 
 ## Panelde ücret
 
-Branş başına ücret + o branştaki kullanıcı ücreti, branşlar toplanır:
-`toplam = Σ (branş ücreti + kullanıcı sayısı × kullanıcı ücreti)`.
-Kullanıcı sayısı için satın alınan sınır (`userLimit`) ya da gerçekleşen `users` kullanılabilir; bu panelin kararıdır.
+Branş başına ücret + o branşta satın alınan giriş hakları, branşlar toplanır:
+`toplam = Σ (branş ücreti + veli hakkı × veli ücreti + sporcu hakkı × sporcu ücreti + hoca hakkı × hoca ücreti)`.
+Ücreti kulüp öder. Rol ücretleri panelde ayrı ayrı ya da tek kişi ücreti olarak tutulabilir.
+
+## Giriş kodları
+
+Kodları panel üretmez. Kulüp yöneticisi uygulamada kişiyi eklediğinde kişiye özel, tek kullanımlık bir giriş kodu çıkar; panelin verdiği hak kadar hesap açılabilir. Panel yalnız sayıları (ör. 100 veli, 50 sporcu, 20 hoca) belirler.
 
 ## Panel bağlanana kadar
 
