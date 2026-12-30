@@ -5,7 +5,7 @@ function seed_demo(string $code = 'ornek', string $adminPhone = '5550000001', st
     create_club($code, 'Örnek Gençlik Spor Kulübü', 'Deniz Yönetici', $adminPhone, $password, 'basketball');
     $tok = handle('POST', 'login', [], ['club_code' => $code, 'phone' => $adminPhone, 'password' => $password], null)['auth']['access_token'];
     $post = fn(string $r, array $b) => handle('POST', $r, [], $b, $tok);
-    $post('club', ['name' => 'Örnek Gençlik Spor Kulübü', 'currency' => 'TRY', 'dues_amount' => 1500, 'dues_day' => 5, 'passive_after_days' => 60]);
+    $post('club', ['name' => 'Örnek Gençlik Spor Kulübü', 'currency' => 'TRY', 'dues_amount' => 1500, 'dues_day' => 5]); q('UPDATE clubs SET passive_after_days=60 WHERE code=?', [$code]);
     $venues = []; foreach (['Merkez Salon', 'Açık Saha'] as $v) $venues[] = $post('venues', ['name' => $v])['id'];
     $groups = [];
     foreach ([['U10', 2016, 2017], ['U12', 2014, 2015], ['U14', 2012, 2013]] as [$n, $f, $t]) $groups[$n] = $post('groups', ['name' => $n, 'birth_year_from' => $f, 'birth_year_to' => $t])['id'];

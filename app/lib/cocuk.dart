@@ -25,6 +25,7 @@ class CocukKarti extends StatefulWidget {
 
 class _CocukKartiState extends State<CocukKarti> {
   late bool _acik = widget.acik;
+  bool _digerleri = false;
 
   Future<void> _git(Widget sayfa) async {
     await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => sayfa));
@@ -188,6 +189,28 @@ class _CocukKartiState extends State<CocukKarti> {
         ),
       );
 
+  /// "Diğer idmanlar"a basınca kartın içinde açılan sıradaki idmanlar.
+  List<Widget> _siradakiler(Json c) {
+    final liste = jsonSatirlar(c['upcoming']);
+    return [
+      const Divider(height: 1),
+      if (liste.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 2), child: Text(M.idmanPlanlanmadi, style: TextStyle(color: Renk.gri))),
+      for (final (i, t) in liste.indexed) ...[
+        if (i > 0) const Divider(height: 1, indent: 77),
+        IdmanSatiri(key: ValueKey('sira_${c['id']}_${t['id']}'), api: widget.api, sporcuId: '${c['id']}', idman: t),
+      ],
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: Renk.ana, minimumSize: const Size(64, 48)),
+          onPressed: () => _git(CocukIdmanlariSayfasi(api: widget.api, cocuk: c)),
+          icon: const Icon(Icons.calendar_view_week_rounded, size: 20),
+          label: const Text(M.tumIdmanlar),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.cocuk;
@@ -219,9 +242,19 @@ class _CocukKartiState extends State<CocukKarti> {
                       if (widget.api.rol != 'athlete') Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 0), child: _aidat(c)),
                       const SizedBox(height: 4),
                       Row(children: [
-                        if (aktif) _baglanti(Icons.date_range_rounded, M.digerIdmanlar, CocukIdmanlariSayfasi(api: widget.api, cocuk: c)),
+                        if (aktif)
+                          Expanded(
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(foregroundColor: Renk.ana, minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 4)),
+                              // Eski sunucu sıradaki idmanları göndermez; o durumda sayfa açılır.
+                              onPressed: () => c['upcoming'] is List ? setState(() => _digerleri = !_digerleri) : _git(CocukIdmanlariSayfasi(api: widget.api, cocuk: c)),
+                              icon: Icon(_digerleri ? Icons.expand_less_rounded : Icons.date_range_rounded, size: 20),
+                              label: const FittedBox(fit: BoxFit.scaleDown, child: Text(M.digerIdmanlar, style: TextStyle(fontWeight: FontWeight.w600))),
+                            ),
+                          ),
                         _baglanti(Icons.badge_rounded, M.tumBilgiler, SporcuDetaySayfasi(api: widget.api, sporcu: c, yonetici: false, fotoYukleyebilir: false)),
                       ]),
+                      if (_digerleri) ..._siradakiler(c),
                     ]),
                   ),
           ),
@@ -287,12 +320,13 @@ class SahaSatiri extends StatelessWidget {
 
 /// Katılacak ve Katılamayacak düğmeleri. Yanıt idman başlayana kadar değiştirilebilir.
 class YanitDugmeleri extends StatefulWidget {
-  const YanitDugmeleri({super.key, required this.api, required this.sporcuId, required this.idman});
+  const YanitDugmeleri({super.key, required this.api, required this.sporcuId, required this.idman, this.degisti});
   final Api api;
   final String sporcuId;
 
   /// Yanıt verilince satırdaki reply ve reason da güncellenir.
   final Json idman;
+  final VoidCallback? degisti;
   @override
   State<YanitDugmeleri> createState() => _YanitDugmeleriState();
 }
@@ -312,6 +346,7 @@ class _YanitDugmeleriState extends State<YanitDugmeleri> {
       await widget.api.istek('trainings/reply', method: 'POST', govde: {'athlete_id': widget.sporcuId, 'training_id': widget.idman['id'], 'reply': yanit, 'reason': mazeret});
       widget.idman['reply'] = yanit;
       widget.idman['reason'] = mazeret;
+      widget.degisti?.call();
     } catch (e) {
       if (mounted) bilgiGoster(context, e.toString());
     }
@@ -384,7 +419,83 @@ Future<String?> mazeretSor(BuildContext context, String ilk) async {
   return yazilan;
 }
 
-/// Çocuğun önündeki bütün idmanlar; her birine ya da bir tarih aralığına yanıt verilir.
+/// Tek satırlık idman: gün, saat, saha ve verilen yanıt. Dokununca yol tarifi ve yanıt düğmeleri açılır.
+class IdmanSatiri extends StatefulWidget {
+  const IdmanSatiri({super.key, required this.api, required this.sporcuId, required this.idman, this.acik = false});
+  final Api api;
+  final String sporcuId;
+  final Json idman;
+  final bool acik;
+  @override
+  State<IdmanSatiri> createState() => _IdmanSatiriState();
+}
+
+class _IdmanSatiriState extends State<IdmanSatiri> {
+  late bool _acik = widget.acik;
+
+  (String, Color, Color) _etiket(Json t) => switch (t['reply']) {
+        'yes' => (M.katilacak, Renk.yesilZemin, Renk.yesil),
+        'no' => (M.katilamayacak, Renk.kirmiziZemin, Renk.kirmizi),
+        _ => (M.yanitla, Renk.turuncuZemin, Renk.koyuTuruncu),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.idman;
+    final iptal = '${t['status']}' == 'cancelled';
+    final gun = DateTime.tryParse('${t['training_date']}');
+    final saha = '${t['venue_name'] ?? ''}';
+    final etiket = iptal ? const Etiket((M.iptal, Renk.kirmiziZemin, Renk.kirmizi)) : (t['reply'] != null || jsonEvet(t['can_reply']) ? Etiket(_etiket(t)) : null);
+    // Dar ekranda ya da uzun yanıtta etiket yazının altına iner, gün ve saat kesilmez.
+    final altta = MediaQuery.sizeOf(context).width < 360 || t['reply'] == 'no';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(
+        button: !iptal,
+        expanded: _acik,
+        child: InkWell(
+          onTap: iptal ? null : () => setState(() => _acik = !_acik),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Row(children: [
+              TakvimYapragi(tarih: '${t['training_date']}', renk: iptal ? Renk.gri : null),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${gun == null ? '' : '${M.gunler['${gun.weekday}']} · '}${t['start_time']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, letterSpacing: -0.2, fontWeight: FontWeight.w600, color: iptal ? Renk.gri : Renk.yazi, decoration: iptal ? TextDecoration.lineThrough : null)),
+                  const SizedBox(height: 3),
+                  Text([if (saha.isNotEmpty) saha, '${t['duration_minutes']} dk'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.gri, fontSize: 12.5)),
+                  if (altta && etiket != null) Padding(padding: const EdgeInsets.only(top: 6), child: etiket),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              if (!altta && etiket != null) etiket,
+              if (!iptal) AnimatedRotation(turns: _acik ? 0.5 : 0, duration: const Duration(milliseconds: 180), child: const Icon(Icons.expand_more_rounded, color: Color(0xFFB4BBC7), size: 22)),
+            ]),
+          ),
+        ),
+      ),
+      if (_acik && !iptal)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 14, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SahaSatiri(ad: saha, adres: '${t['venue_address'] ?? ''}'),
+            YanitDugmeleri(api: widget.api, sporcuId: widget.sporcuId, idman: t, degisti: () => setState(() {})),
+          ]),
+        ),
+    ]);
+  }
+}
+
+/// İdmanın hangi başlığın altına yazılacağı: bu hafta, gelecek hafta ya da ayın adı.
+String idmanBolumu(dynamic tarih, [DateTime? simdi]) {
+  final d = DateTime.tryParse('$tarih');
+  if (d == null) return '';
+  final s = simdi ?? DateTime.now();
+  final hafta = DateTime.utc(d.year, d.month, d.day).difference(DateTime.utc(s.year, s.month, s.day - (s.weekday - 1))).inDays ~/ 7;
+  return hafta <= 0 ? M.buHafta : (hafta == 1 ? M.gelecekHafta : '${M.aylar[d.month - 1]} ${d.year}');
+}
+
+/// Çocuğun bütün idmanları: gelecektekiler ve yoklaması alınmış olanlar. Gelecek idmanların her birine ya da bir tarih aralığına yanıt verilir.
 class CocukIdmanlariSayfasi extends StatefulWidget {
   const CocukIdmanlariSayfasi({super.key, required this.api, required this.cocuk});
   final Api api;
@@ -394,8 +505,14 @@ class CocukIdmanlariSayfasi extends StatefulWidget {
 }
 
 class _CocukIdmanlariSayfasiState extends State<CocukIdmanlariSayfasi> with Yukleyici {
+  int _sekme = 0;
+
   @override
-  Future<Json> getir() => widget.api.istek('child-trainings', sorgu: {'athlete_id': '${widget.cocuk['id']}'});
+  Future<Json> getir() async {
+    final id = {'athlete_id': '${widget.cocuk['id']}'};
+    final r = await Future.wait([widget.api.istek('child-trainings', sorgu: id), widget.api.istek('athlete-attendance', sorgu: id)]);
+    return {...r[0], 'past': r[1]['rows']};
+  }
 
   Future<void> _aralik() async {
     final b = DateTime.now();
@@ -420,50 +537,78 @@ class _CocukIdmanlariSayfasiState extends State<CocukIdmanlariSayfasi> with Yukl
 
   @override
   Widget build(BuildContext context) {
-    final satirlar = jsonSatirlar(veri['rows']);
     final hocalar = veri['coaches'] is List ? (veri['coaches'] as List).join(', ') : '';
+    final gelecek = jsonSatirlar(veri['rows']);
+    final gecmis = jsonSatirlar(veri['past']);
+    final gelen = gecmis.where((r) => r['status'] == 'present' || r['status'] == 'late').length;
+    final yanitsiz = gelecek.where((t) => t['reply'] == null && jsonEvet(t['can_reply'])).length;
+    Map<String, List<Json>> bolumle(List<Json> l, String Function(Json) ad) {
+      final o = <String, List<Json>>{};
+      for (final t in l) {
+        (o[ad(t)] ??= []).add(t);
+      }
+      return o;
+    }
+
     return Sayfa(
       api: widget.api,
       baslik: M.idmanlar,
       mesgul: mesgul,
       hata: hata,
       yenile: yukle,
-      ustEk: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${widget.cocuk['full_name']} · ${widget.cocuk['group_name']}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
-        if (hocalar.isNotEmpty) Text('${M.hoca}: $hocalar', style: const TextStyle(color: Renk.panelYazi)),
+      ustEk: Row(children: [
+        Container(padding: const EdgeInsets.all(2), decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: Avatar(api: widget.api, id: widget.cocuk['id'], ad: '${widget.cocuk['full_name']}', surum: widget.cocuk['photo_v'], boyut: 52)),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${widget.cocuk['full_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, letterSpacing: -0.3, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(['${widget.cocuk['group_name']}', if (hocalar.isNotEmpty) '${M.hoca}: $hocalar'].join(' · '), style: const TextStyle(color: Renk.panelYazi, fontSize: 13, height: 1.35)),
+            if (gecmis.isNotEmpty) Text('${gecmis.length} idmanın $gelen tanesine katıldı', style: TextStyle(color: Renk.vurgu, fontSize: 13, height: 1.5, fontWeight: FontWeight.w600)),
+          ]),
+        ),
       ]),
-      cocuklar: [
-        if (!mesgul && hata == null && satirlar.isEmpty) const BosDurum(simge: Icons.event_available_rounded, metin: M.idmanPlanlanmadi),
-        if (satirlar.isNotEmpty) ...[
-          FilledButton.icon(onPressed: mesgul ? null : _aralik, icon: const Icon(Icons.date_range_rounded), label: const Text(M.aralikYanit)),
-          const SizedBox(height: 8),
-          const Text(M.yanitNot, textAlign: TextAlign.center, style: TextStyle(color: Renk.gri, fontSize: 13)),
-          const SizedBox(height: 14),
-        ],
-        for (final t in satirlar)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Kart(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  TakvimYapragi(tarih: '${t['training_date']}'),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(gunTarih(t['training_date']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Renk.yazi)),
-                      Text('${t['start_time']} · ${t['duration_minutes']} dk', style: const TextStyle(color: Renk.gri, fontWeight: FontWeight.w600)),
-                    ]),
-                  ),
-                  if ('${t['status']}' == 'cancelled') const Etiket((M.iptal, Renk.kirmiziZemin, Renk.kirmizi)),
-                ]),
-                if ('${t['status']}' != 'cancelled') ...[
-                  SahaSatiri(ad: '${t['venue_name'] ?? ''}', adres: '${t['venue_address'] ?? ''}'),
-                  YanitDugmeleri(key: ValueKey('${t['id']}_${t['reply']}_${t['reason']}'), api: widget.api, sporcuId: '${widget.cocuk['id']}', idman: t),
+      cocuklar: veri.isEmpty
+          ? const []
+          : [
+              Sekmeler(adlar: ['${M.gelecek} (${gelecek.length})', '${M.gecmis} (${gecmis.length})'], secili: _sekme, sec: (i) => setState(() => _sekme = i)),
+              if (_sekme == 0) ...[
+                if (gelecek.isEmpty) const BosDurum(simge: Icons.event_available_rounded, metin: M.idmanPlanlanmadi),
+                if (yanitsiz > 0) ...[
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: Renk.ana, backgroundColor: Colors.white, minimumSize: const Size(64, 48)), onPressed: mesgul ? null : _aralik, icon: const Icon(Icons.date_range_rounded, size: 20), label: const FittedBox(child: Text(M.aralikYanit))),
                 ],
-              ]),
-            ),
-          ),
-      ],
+                for (final b in bolumle(gelecek, (t) => idmanBolumu(t['training_date'])).entries) ...[
+                  Baslik(b.key),
+                  ListeKarti(girinti: 77, satirlar: [for (final t in b.value) IdmanSatiri(key: ValueKey('${t['id']}_${t['reply']}_${t['reason']}'), api: widget.api, sporcuId: '${widget.cocuk['id']}', idman: t, acik: identical(t, gelecek.first))]),
+                ],
+                if (gelecek.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(4, 14, 4, 0), child: Text(M.yanitNot, textAlign: TextAlign.center, style: TextStyle(color: Renk.gri, fontSize: 13, height: 1.4))),
+              ] else ...[
+                if (gecmis.isEmpty) const BosDurum(simge: Icons.fact_check_outlined, metin: M.gecmisYok),
+                for (final b in bolumle(gecmis, (t) => ayAdi('${t['training_date']}'.substring(0, 7))).entries) ...[
+                  Baslik(b.key),
+                  ListeKarti(girinti: 77, satirlar: [
+                    for (final r in b.value)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                        child: Row(children: [
+                          TakvimYapragi(tarih: '${r['training_date']}'),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('${M.gunler['${DateTime.parse('${r['training_date']}').weekday}']} · ${r['start_time']}', style: const TextStyle(fontSize: 14.5, letterSpacing: -0.2, fontWeight: FontWeight.w600, color: Renk.yazi)),
+                              const SizedBox(height: 3),
+                              Text([M.yoklamaDurumlari['${r['status']}'] ?? '${r['status']}', if (r['late_minutes'] != null) '${r['late_minutes']} dk', if ('${r['note'] ?? ''}'.isNotEmpty) '${r['note']}'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 12.5)),
+                            ]),
+                          ),
+                          const SizedBox(width: 8),
+                          DurumRozeti(durum: '${r['status']}', boyut: 32),
+                        ]),
+                      ),
+                  ]),
+                ],
+              ],
+            ],
     );
   }
 }

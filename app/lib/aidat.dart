@@ -6,6 +6,7 @@ import 'form.dart';
 import 'grafik.dart';
 import 'maclar.dart' show Etiket;
 import 'metinler.dart';
+import 'pasif.dart';
 import 'paylas.dart';
 import 'tema.dart';
 
@@ -41,10 +42,13 @@ Future<bool> aidatAl(BuildContext context, Api api, Json aidat, String ad) async
 
 /// Borçlu ayları işaretletip hepsini birden tahsil eder.
 class TopluTahsilatSayfasi extends StatefulWidget {
-  const TopluTahsilatSayfasi({super.key, required this.api, required this.ad, required this.aylar});
+  const TopluTahsilatSayfasi({super.key, required this.api, required this.ad, required this.aylar, this.aktifId});
   final Api api;
   final String ad;
   final List<Json> aylar;
+
+  /// Pasif sporcunun kimliği verilirse tahsilatla birlikte sporcu aktif edilir.
+  final dynamic aktifId;
   @override
   State<TopluTahsilatSayfasi> createState() => _TopluTahsilatSayfasiState();
 }
@@ -61,7 +65,7 @@ class _TopluTahsilatSayfasiState extends State<TopluTahsilatSayfasi> {
       _hata = null;
     });
     try {
-      await widget.api.istek('dues/pay-many', method: 'POST', govde: {'charge_ids': [for (final x in _secili) int.parse(x)], 'method': _yontem});
+      await widget.api.istek(widget.aktifId == null ? 'dues/pay-many' : 'passive/activate', method: 'POST', govde: {if (widget.aktifId != null) 'athlete_id': widget.aktifId, 'charge_ids': [for (final x in _secili) int.parse(x)], 'method': _yontem});
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -85,8 +89,9 @@ class _TopluTahsilatSayfasiState extends State<TopluTahsilatSayfasi> {
         Text(widget.ad, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
         Text(widget.api.para(toplam), style: TextStyle(color: Renk.vurgu, fontSize: 34, fontWeight: FontWeight.w700)),
       ]),
-      alt: FilledButton.icon(onPressed: _mesgul || _secili.isEmpty ? null : _al, icon: const Icon(Icons.payments_rounded), label: Text('${M.tahsilEt} · ${widget.api.para(toplam)}')),
+      alt: FilledButton.icon(onPressed: _mesgul || _secili.isEmpty ? null : _al, icon: const Icon(Icons.payments_rounded), label: FittedBox(fit: BoxFit.scaleDown, child: Text('${widget.aktifId == null ? M.tahsilEt : M.aidatAlAktif} · ${widget.api.para(toplam)}'))),
       cocuklar: [
+        if (widget.aktifId != null) const BilgiSatiri(Icons.link_rounded, M.aktifNot),
         const Baslik(M.aylariSec),
         for (final c in widget.aylar)
           Padding(
@@ -143,6 +148,8 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
     switch (s) {
       case 'muaf':
         await git(MuafSayfasi(api: widget.api));
+      case 'pasif':
+        await git(PasifSayfasi(api: widget.api));
       case 'hatirlat':
         if (!await onayIste(context, M.hatirlatSoru)) return;
         await _calistir(() async => '${(await widget.api.istek('dues/remind', method: 'POST', govde: {'period': _ay}))['count']} ${M.hatirlatildi}');
@@ -237,6 +244,7 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
         icon: Icon(Icons.more_vert_rounded, color: Renk.ana),
         onSelected: _menu,
         itemBuilder: (_) => [
+          const PopupMenuItem(value: 'pasif', child: Text(M.pasifSporcular)),
           const PopupMenuItem(value: 'muaf', child: Text(M.muafListesi)),
           if (hepsi.isNotEmpty) const PopupMenuItem(value: 'hatirlat', child: Text(M.hatirlat)),
           if (hepsi.isNotEmpty) const PopupMenuItem(value: 'excel', child: Text(M.excel)),

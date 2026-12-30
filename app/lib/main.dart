@@ -12,19 +12,18 @@ import 'bildirimler.dart';
 import 'brans.dart';
 import 'form.dart';
 import 'kod.dart';
-import 'gorunum.dart';
 import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
-import 'kasa.dart';
 import 'maclar.dart';
 import 'metinler.dart';
 import 'ozet.dart';
+import 'paylas.dart';
+import 'panel.dart';
+import 'takimlar.dart';
 import 'takvim.dart';
 import 'tema.dart';
 import 'yoklamalar.dart';
-import 'yonetim.dart';
-import 'yoklama.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -327,10 +326,14 @@ class _KabukState extends State<Kabuk> {
       (evSekmesi, OzetSayfasi(api: api, ben: _ben, kulup: _kulup, sekmeAc: (ad) => _sekmeSec(_sekmeler.indexOf(ad)), bransDegis: saha && api.branslar.length > 1 ? _bransDegis : null)),
       (NavigationDestination(icon: Icon(bransSimgesi('${api.brans['key']}')), label: api.bransMetni('events_label', M.maclar)), MaclarSayfasi(api: api, rol: rol, kulupAdi: '${_kulup['name']}')),
       if (saha) (NavigationDestination(icon: const Icon(Icons.groups_outlined), selectedIcon: const Icon(Icons.groups_rounded), label: api.bransMetni('roster_label', M.kadro)), KadroSayfasi(api: api, yonetici: yonetici)),
-      // Yöneticide takvim ana sayfadaki karttan ve Daha sayfasından açılır.
-      if (!yonetici) (takvimSekmesi, TakvimSayfasi(api: api, rol: rol)),
+      // Yöneticide takvim ana sayfadan ve Yönetim'den, velide ana sayfadan ve Profil'den açılır.
+      if (!saha) (NavigationDestination(icon: const Icon(Icons.groups_outlined), selectedIcon: const Icon(Icons.groups_rounded), label: takimBransi(api) ? M.takimlar : M.gruplar), TakimlarSayfasi(api: api, rol: rol)),
+      if (!yonetici && rol != 'parent') (takvimSekmesi, TakvimSayfasi(api: api, rol: rol)),
       if (rol == 'parent' || yonetici) (const NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments_rounded), label: M.aidat), yonetici ? AidatSayfasi(api: api) : VeliAidatSayfasi(api: api)),
-      (const NavigationDestination(icon: Icon(Icons.menu_rounded), label: M.daha), DahaSayfasi(api: api, ben: _ben, kulup: _kulup, yenile: _yukle)),
+      if (yonetici)
+        (const NavigationDestination(icon: Icon(Icons.dashboard_customize_outlined), selectedIcon: Icon(Icons.dashboard_customize_rounded), label: M.yonetim), YonetimSayfasi(api: api, kulup: _kulup, yenile: _yukle, sifreDegistir: () => sifreFormu(context, api)))
+      else
+        (NavigationDestination(icon: Icon(saha ? Icons.menu_rounded : Icons.person_outline_rounded), selectedIcon: Icon(saha ? Icons.menu_rounded : Icons.person_rounded), label: saha ? M.daha : M.profil), DahaSayfasi(api: api, ben: _ben, kulup: _kulup, yenile: _yukle)),
     ];
     _sekmeler = [for (final s in sekmeler) s.$1.label];
     final secili = _sekme >= 0 && _sekme < sekmeler.length ? _sekme : 0;
@@ -418,6 +421,17 @@ class AltMenu extends StatelessWidget {
       );
 }
 
+Future<void> sifreFormu(BuildContext context, Api api) async {
+  final tamam = await formAc(
+    context,
+    baslik: M.sifreDegistir,
+    alanlar: const [Alan('current_password', M.mevcutSifre, tur: AlanTuru.sifre, zorunlu: true), Alan('new_password', M.yeniSifre, tur: AlanTuru.sifre, zorunlu: true)],
+    kaydet: (d) => api.istek('users/password', method: 'POST', govde: d),
+  );
+  if (tamam && context.mounted) bilgiGoster(context, M.sifreDegisti);
+}
+
+/// Hocada Daha, veli ve sporcuda Profil sekmesi.
 class DahaSayfasi extends StatelessWidget {
   const DahaSayfasi({super.key, required this.api, required this.ben, required this.kulup, required this.yenile});
   final Api api;
@@ -449,73 +463,103 @@ class DahaSayfasi extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rol = '${ben['role']}';
-    final yonetici = rol == 'admin';
-    final sahada = yonetici || rol == 'coach';
-    final simge = bransSimgesi('${api.brans['key']}');
+    final hoca = rol == 'coach';
+    final telefon = '${kulup['contact_phone'] ?? ''}';
     return Column(children: [
-      UstBolum(brans: '${api.brans['key'] ?? ''}', child: const SayfaBasligi(M.daha)),
+      UstBolum(brans: '${api.brans['key'] ?? ''}', child: SayfaBasligi(hoca ? M.daha : M.profil)),
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-          Kart(
+          RenkliKart(
+            brans: '${api.brans['key'] ?? ''}',
             child: Row(children: [
-              KulupArmasi(api: api, boyut: 54),
-              const SizedBox(width: 14),
+              Container(
+                width: 60,
+                height: 60,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: Text(basHarfler('${ben['full_name']}'), style: TextStyle(color: Renk.ana, fontSize: 20, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 15),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${ben['full_name']}', style: const TextStyle(color: Renk.yazi, fontSize: 16.5, letterSpacing: -0.3, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 2),
-                  Text('${M.roller[rol] ?? rol} · ${kulup['name']}', style: const TextStyle(color: Renk.gri, fontSize: 12.5, height: 1.35)),
+                  Text('${ben['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, height: 1.2, letterSpacing: -0.4, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  Text([M.roller[rol] ?? rol, if ('${ben['phone'] ?? ''}'.isNotEmpty) '${ben['phone']}'].join(' · '), style: const TextStyle(color: Renk.panelYazi, fontSize: 13, fontWeight: FontWeight.w500)),
+                  Text('${kulup['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.panelYazi, fontSize: 13)),
                 ]),
               ),
             ]),
           ),
-          if (yonetici) ...[
-            const Baslik(M.kulubunuz),
-            ListeKarti(girinti: 66, satirlar: [
-              _satir(simge, api.branslar.length > 1 ? M.bransGec : M.brans, () => _ac(context, BransSecSayfasi(api: api, yenile: yenile)), alt: api.bransMetni('label', '')),
-              _satir(Icons.palette_outlined, M.gorunum, () => _ac(context, GorunumSayfasi(api: api, yenile: yenile))),
-              _satir(Icons.family_restroom_rounded, M.veliGozuyle, () => onizlemeAc(context, api, 'parent')),
-              _satir(Icons.sports_rounded, M.hocaGozuyle, () => onizlemeAc(context, api, 'coach')),
-            ]),
-          ],
+          if (rol == 'parent') _Cocuklarim(api: api, ac: (s) => _ac(context, s)),
           const Baslik(M.uygulama),
           ListeKarti(girinti: 66, satirlar: [
             _satir(Icons.calendar_month_outlined, M.takvim, () => _ac(context, TakvimSayfasi(api: api, rol: rol))),
             _satir(Icons.newspaper_rounded, M.haberler, () => _ac(context, HaberlerSayfasi(api: api, rol: rol))),
             _satir(Icons.notifications_none_rounded, M.bildirimler, () => _ac(context, BildirimlerSayfasi(api: api, rol: rol))),
-            if (sahada) _satir(Icons.fact_check_outlined, M.yoklamalar, () => _ac(context, YoklamalarSayfasi(api: api, yonetici: yonetici))),
-            if (sahada) _satir(Icons.insights_rounded, M.istatistik, () => _ac(context, IstatistikSayfasi(api: api, yonetici: yonetici))),
-            if (yonetici) _satir(Icons.account_balance_wallet_outlined, M.kasa, () => _ac(context, KasaSayfasi(api: api))),
-            if (yonetici) _satir(Icons.volunteer_activism_outlined, M.muafListesi, () => _ac(context, MuafSayfasi(api: api))),
+            if (rol == 'parent') _satir(Icons.payments_outlined, M.aidat, () => _ac(context, VeliAidatSayfasi(api: api))),
+            if (hoca) _satir(Icons.fact_check_outlined, M.yoklamalar, () => _ac(context, YoklamalarSayfasi(api: api, yonetici: false))),
+            if (hoca) _satir(Icons.insights_rounded, M.istatistik, () => _ac(context, IstatistikSayfasi(api: api, yonetici: false))),
           ]),
-          if (yonetici) ...[
-            const Baslik(M.yonetim),
+          if (!hoca && telefon.isNotEmpty) ...[
+            const Baslik(M.kulubeUlas),
             ListeKarti(girinti: 66, satirlar: [
-              _satir(Icons.badge_outlined, M.uyeler, () => _ac(context, UyelerSayfasi(api: api))),
-              _satir(Icons.category_outlined, M.gruplar, () => _ac(context, GruplarSayfasi(api: api))),
-              _satir(Icons.schedule_rounded, M.idmanSaatleri, () => _ac(context, SaatlerSayfasi(api: api))),
-              _satir(Icons.place_outlined, M.sahalar, () => _ac(context, SahalarSayfasi(api: api))),
-              _satir(Icons.rule_rounded, M.duzeltmeler, () => _ac(context, DuzeltmelerSayfasi(api: api))),
-              _satir(Icons.settings_outlined, M.kulupAyarlari, () => _ac(context, KulupAyarSayfasi(api: api, kulup: kulup))),
+              _satir(Icons.call_outlined, M.kulubuAra, () => telefonAc(context, telefon), alt: telefon),
+              _satir(Icons.chat_outlined, M.kulubeWhatsapp, () => whatsappAc(context, telefon)),
             ]),
           ],
           if (!api.onizleme) ...[
             const Baslik(M.hesap),
             ListeKarti(girinti: 66, satirlar: [
-              _satir(Icons.lock_outline_rounded, M.sifreDegistir, () async {
-                final tamam = await formAc(
-                  context,
-                  baslik: M.sifreDegistir,
-                  alanlar: const [Alan('current_password', M.mevcutSifre, tur: AlanTuru.sifre, zorunlu: true), Alan('new_password', M.yeniSifre, tur: AlanTuru.sifre, zorunlu: true)],
-                  kaydet: (d) => api.istek('users/password', method: 'POST', govde: d),
-                );
-                if (tamam && context.mounted) bilgiGoster(context, M.sifreDegisti);
-              }),
+              _satir(Icons.lock_outline_rounded, M.sifreDegistir, () => sifreFormu(context, api)),
               _satir(Icons.logout_rounded, M.cikis, () => api.cikis(), renk: Renk.kirmizi),
             ]),
           ],
         ]),
       ),
+    ]);
+  }
+}
+
+/// Profildeki çocuk listesi; dokununca çocuğun bütün bilgileri açılır.
+class _Cocuklarim extends StatefulWidget {
+  const _Cocuklarim({required this.api, required this.ac});
+  final Api api;
+  final void Function(Widget) ac;
+  @override
+  State<_Cocuklarim> createState() => _CocuklarimState();
+}
+
+class _CocuklarimState extends State<_Cocuklarim> with Yukleyici {
+  @override
+  Future<Json> getir() => widget.api.istek('athletes');
+
+  @override
+  Widget build(BuildContext context) {
+    final cocuklar = jsonSatirlar(veri['rows']);
+    if (cocuklar.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Baslik(M.cocuklarim),
+      ListeKarti(girinti: 74, satirlar: [
+        for (final c in cocuklar)
+          InkWell(
+            onTap: () => widget.ac(SporcuDetaySayfasi(api: widget.api, sporcu: c, yonetici: false, fotoYukleyebilir: false)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+              child: Row(children: [
+                Avatar(api: widget.api, id: c['id'], ad: '${c['full_name']}', surum: c['photo_v'], boyut: 46),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${c['full_name']}', style: const TextStyle(color: Renk.yazi, fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(jsonEvet(c['is_active']) ? ['${c['group_name']}', if ('${c['position'] ?? ''}'.isNotEmpty) '${c['position']}'].join(' · ') : M.pasif, style: const TextStyle(color: Renk.gri, fontSize: 12.5)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: Color(0xFFB4BBC7), size: 22),
+              ]),
+            ),
+          ),
+      ]),
     ]);
   }
 }

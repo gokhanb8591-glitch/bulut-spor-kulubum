@@ -29,7 +29,8 @@ function group_coach_names(array $u, int $group): array {
 function child_summary(array $u, array $c): array {
     $active = (int)$c['is_active'] === 1;
     // İptal edilen idman kartta "sıradaki" sayılmaz; listede iptal olarak görünür.
-    $next = array_values(array_filter(child_trainings($u, $c, 40), fn($t) => $t['status'] === 'scheduled'))[0] ?? null;
+    $plan = child_trainings($u, $c, 40); $next = array_values(array_filter($plan, fn($t) => $t['status'] === 'scheduled'))[0] ?? null;
+    $upcoming = array_slice(array_values(array_filter($plan, fn($t) => $t['id'] !== ($next['id'] ?? null))), 0, 3);
     $m = q("SELECT COUNT(*) total,SUM(CASE WHEN x.status IN ('present','late') THEN 1 ELSE 0 END) came FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id
             WHERE x.club_id=? AND x.athlete_id=? AND t.training_date>=? AND " . DONE_SQL, [$u['club_id'], $c['id'], date('Y-m-01')])->fetch();
     $recent = q('SELECT x.status FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND ' . DONE_SQL . '
@@ -37,7 +38,7 @@ function child_summary(array $u, array $c): array {
     // Sporcuya kendi hesabında borç bilgisi verilmez.
     $dues = $u['role'] === 'athlete' ? ['charges' => [], 'debt' => 0] : r_dues_athlete($u, ['athlete_id' => $c['id']]);
     $late = array_filter($dues['charges'], fn($x) => $x['status'] === 'overdue');
-    return $c + ['next_training' => $next, 'coaches' => group_coach_names($u, (int)$c['group_id']),
+    return $c + ['next_training' => $next, 'upcoming' => $upcoming, 'coaches' => group_coach_names($u, (int)$c['group_id']),
         'next_match' => $active ? (match_rows($u, "m.status='scheduled' AND m.match_date>=? AND m.group_id=?", [date('Y-m-d'), $c['group_id']], 'm.match_date,m.start_time,m.id', 1)[0] ?? null) : null,
         'month' => ['total' => (int)$m['total'], 'came' => (int)$m['came']], 'recent' => array_reverse($recent),
         'debt' => $dues['debt'], 'overdue' => round(array_sum(array_column($late, 'remaining')), 2), 'has_dues' => $dues['charges'] ? 1 : 0];

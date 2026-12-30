@@ -4,6 +4,8 @@ require_once __DIR__ . '/core.php';
 require_once __DIR__ . '/matches.php';
 require_once __DIR__ . '/notify.php';
 require_once __DIR__ . '/dues.php';
+require_once __DIR__ . '/passive.php';
+require_once __DIR__ . '/panel.php';
 require_once __DIR__ . '/insights.php';
 require_once __DIR__ . '/theme.php';
 require_once __DIR__ . '/family.php';
@@ -26,6 +28,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
     }
     // Yönetici başkasının ekranına yalnız bakar; onun adına yanıt veremez, kayıt değiştiremez.
     if ($u['preview'] && $method !== 'GET' && !in_array($key, ['POST logout', 'POST club/sport'], true)) fail('Önizlemedesiniz, burada değişiklik yapılmaz.', 403);
+    passive_tick($u['club_id']);
     return match ($key) {
         'POST logout' => r_logout($token),
         'GET me' => r_me($u),
@@ -95,6 +98,12 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST dues/custom' => r_dues_custom($u, $body),
         'POST dues/remind' => r_dues_remind($u, $body),
         'POST dues/passivate' => r_dues_passivate($u, $body),
+        'GET passive' => r_passive($u),
+        'POST passive/settings' => r_passive_settings($u, $body),
+        'POST passive/activate' => r_passive_activate($u, $body),
+        'GET panel' => r_panel($u),
+        'GET history' => r_history($u, $query),
+        'GET teams' => r_teams($u),
         'GET exemptions' => r_exemptions($u),
         'POST exemptions' => r_exemption_save($u, $body),
         'POST exemptions/delete' => r_exemption_delete($u, $body),
@@ -155,19 +164,19 @@ function r_club_save(array $u, array $b): array {
     foreach ([$c1, $c2] as $c) if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $c)) fail('Renk #RRGGBB biçiminde olmalı.');
     $currency = strtoupper(str_field($b, 'currency', 3, false) ?: 'TRY');
     if (!preg_match('/^[A-Z]{3}$/', $currency)) fail('Para birimi üç harfli kod olmalı (ör. TRY).');
-    $amount = (float)($b['dues_amount'] ?? 0); $day = (int)($b['dues_day'] ?? 1); $passive = (int)($b['passive_after_days'] ?? 0);
+    $amount = (float)($b['dues_amount'] ?? 0); $day = (int)($b['dues_day'] ?? 1);
     if ($amount < 0 || $amount > 100000000) fail('Aidat tutarı geçersiz.');
     if ($day < 1 || $day > 28) fail('Ödeme günü 1 ile 28 arasında olmalı.');
-    if ($passive < 0 || $passive > 365) fail('Pasife düşürme günü 0 ile 365 arasında olmalı.');
     // Eski uygulama bu alanları göndermez; o durumda kayıtlı değer korunur.
-    $old = q('SELECT sibling_discount,dues_auto,iban,iban_name,pay_note,contact_phone FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $old = q('SELECT passive_after_days,sibling_discount,dues_auto,iban,iban_name,pay_note,contact_phone FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    if ((int)($b['passive_after_days'] ?? $old['passive_after_days']) !== (int)$old['passive_after_days']) fail('Pasife düşme ayarı artık Yönetim bölümündeki Pasif sporcular sayfasından değiştirilir.');
     $sibling = (int)($b['sibling_discount'] ?? $old['sibling_discount']); $auto = array_key_exists('dues_auto', $b) ? (empty($b['dues_auto']) ? 0 : 1) : (int)$old['dues_auto'];
     if ($sibling < 0 || $sibling > 100) fail('Kardeş indirimi yüzde 0 ile 100 arasında olmalı.');
     $b += $old;
     $iban = iban_field((string)$b['iban']); $ibanName = str_field($b, 'iban_name', 150, false); $payNote = str_field($b, 'pay_note', 255, false);
     $contact = trim((string)$b['contact_phone']) === '' ? '' : phone_norm((string)$b['contact_phone']);
-    q('UPDATE clubs SET name=?,color_primary=?,color_secondary=?,currency=?,dues_amount=?,dues_day=?,passive_after_days=?,sibling_discount=?,dues_auto=?,iban=?,iban_name=?,pay_note=?,contact_phone=? WHERE id=?',
-      [$name, $c1, $c2, $currency, $amount, $day, $passive, $sibling, $auto, $iban, $ibanName, $payNote, $contact, $u['club_id']]);
+    q('UPDATE clubs SET name=?,color_primary=?,color_secondary=?,currency=?,dues_amount=?,dues_day=?,sibling_discount=?,dues_auto=?,iban=?,iban_name=?,pay_note=?,contact_phone=? WHERE id=?',
+      [$name, $c1, $c2, $currency, $amount, $day, $sibling, $auto, $iban, $ibanName, $payNote, $contact, $u['club_id']]);
     audit($u, 'club.save', 'club', $u['club_id']);
     return r_me($u);
 }
@@ -306,7 +315,7 @@ function r_user_password(array $u, array $b): array {
 function r_athletes(array $u, array $qy): array {
     $args = [$u['club_id']];
     $done = "FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=a.club_id AND x.athlete_id=a.id AND t.status IN ('completed','approved')";
-    $sql = "SELECT a.id,a.full_name,a.birth_date,a.group_id,g.name group_name,g.sport,a.guardian_name,a.guardian_phone,a.photo_path,a.is_active,a.jersey_no,a.position,a.no_passive,CASE WHEN a.user_id IS NULL THEN 0 ELSE 1 END has_account,
+    $sql = "SELECT a.id,a.full_name,a.birth_date,a.group_id,g.name group_name,g.sport,a.guardian_name,a.guardian_phone,a.photo_path,a.is_active,a.jersey_no,a.position,a.no_passive,CASE WHEN a.user_id IS NULL THEN 0 ELSE 1 END has_account,CASE WHEN a.parent_user_id IS NULL THEN 0 ELSE 1 END has_parent,
             (SELECT COUNT(*) $done) att_total, (SELECT COUNT(*) $done AND x.status IN ('present','late')) att_came
             FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.deleted_at IS NULL";
     if (is_family($u)) {
@@ -324,7 +333,7 @@ function r_athletes(array $u, array $qy): array {
         $r['attendance_rate'] = (int)$r['att_total'] > 0 ? (int)round(100 * (int)$r['att_came'] / (int)$r['att_total']) : null;
         unset($r['att_total'], $r['att_came']);
         if ($u['role'] === 'coach') { $r['guardian_phone'] = ''; }
-        if ($u['role'] === 'admin') $r['overdue'] = lira($debts[$r['id']] ?? 0); else unset($r['no_passive'], $r['has_account']);
+        if ($u['role'] === 'admin') $r['overdue'] = lira($debts[$r['id']] ?? 0); else unset($r['no_passive'], $r['has_account'], $r['has_parent']);
     }
     return ['rows' => $rows];
 }
@@ -355,8 +364,9 @@ function r_athlete_save(array $u, array $b): array {
         }
         if ($old && $old['user_id']) q('UPDATE users SET full_name=? WHERE club_id=? AND id=?', [$name, $u['club_id'], $old['user_id']]);
         if ($id) {
-            q('UPDATE athletes SET full_name=?,birth_date=?,group_id=?,guardian_name=?,guardian_phone=?,parent_user_id=?,is_active=?,jersey_no=?,position=? WHERE club_id=? AND id=?',
-              [$name, $birth, $group, $gName, $gPhone, $parentId, $active, $jersey, $position, $u['club_id'], $id]);
+            athlete_set_active($u['club_id'], $id, (bool)$active);
+            q('UPDATE athletes SET full_name=?,birth_date=?,group_id=?,guardian_name=?,guardian_phone=?,parent_user_id=?,jersey_no=?,position=? WHERE club_id=? AND id=?',
+              [$name, $birth, $group, $gName, $gPhone, $parentId, $jersey, $position, $u['club_id'], $id]);
         } else {
             q('INSERT INTO athletes(club_id,group_id,full_name,birth_date,guardian_name,guardian_phone,parent_user_id,is_active,jersey_no,position,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
               [$u['club_id'], $group, $name, $birth, $gName, $gPhone, $parentId, $active, $jersey, $position, now()]);

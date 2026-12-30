@@ -52,7 +52,9 @@ function audit(array $u, string $action, string $entity, ?int $id, array $detail
     q('INSERT INTO audit_log(club_id,user_id,action,entity,entity_id,detail_json,created_at) VALUES(?,?,?,?,?,?,?)',
       [$u['club_id'], $u['id'], $action, $entity, $id, json_encode($detail, JSON_UNESCAPED_UNICODE), now()]);
 }
+/** İç içe çağrılırsa dıştaki işleme katılır; hata olursa hepsi geri alınır. */
 function tx(callable $fn): mixed {
+    if (App::$pdo->inTransaction()) return $fn();
     App::$pdo->beginTransaction();
     try { $r = $fn(); App::$pdo->commit(); return $r; }
     catch (Throwable $e) { if (App::$pdo->inTransaction()) App::$pdo->rollBack(); throw $e; }

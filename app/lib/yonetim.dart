@@ -33,7 +33,6 @@ class KulupAyarSayfasi extends StatelessWidget {
         Alan('dues_day', M.odemeGunu, tur: AlanTuru.sayi),
         Alan('sibling_discount', M.kardesYuzde, tur: AlanTuru.sayi),
         Alan('dues_auto', M.otomatikAidat, tur: AlanTuru.anahtar),
-        Alan('passive_after_days', M.pasifGun, tur: AlanTuru.sayi),
         Alan('iban', M.ibanAlan),
         Alan('iban_name', M.ibanAdi),
         Alan('pay_note', M.odemeNotu),

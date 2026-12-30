@@ -280,7 +280,7 @@ check('veli ana sayfası yalnız kendi gruplarından', in_array((int)handle('GET
 // ---- 12) Aidat ----
 create_club('kulup-d', 'Aidat Kulübü', 'D Yönetici', '5551113300', 'sifre12345', 'football'); $D = login('kulup-d', '5551113300', 'sifre12345');
 $gun0 = date('Y-m'); $ayOnce = fn(int $n) => date('Y-m', strtotime(date('Y-m-01') . " -$n months"));
-$kulupD = ['name' => 'Aidat Kulübü', 'dues_amount' => 1000.10, 'dues_day' => 1, 'passive_after_days' => 0, 'sibling_discount' => 25];
+$kulupD = ['name' => 'Aidat Kulübü', 'dues_amount' => 1000.10, 'dues_day' => 1, 'sibling_discount' => 25];
 $gD = handle('POST', 'groups', [], ['name' => 'U10'], $D)['id'];
 check('tutar yokken aidat oluşmaz', call('POST', 'dues/generate', [], ['period' => $gun0], $D)[0] === 400);
 handle('POST', 'club', [], $kulupD, $D);
@@ -313,7 +313,8 @@ $muaf = handle('POST', 'exemptions', [], ['athlete_id' => $s1, 'from_period' => 
 check('muafiyet ödemesiz ayı kaldırır, ödemeliye dokunmaz', $muaf['removed'] === 1 && count(handle('GET', 'dues/athlete', ['athlete_id' => $s1], [], $D)['charges']) === 1);
 check('ters muafiyet aralığı reddedilir', call('POST', 'exemptions', [], ['athlete_id' => $s3, 'from_period' => $gun0, 'to_period' => $ayOnce(1)], $D)[0] === 400);
 check('sınır kapalıyken pasife alma önerisi yok', handle('GET', 'dues', [], [], $D)['over_limit'] === []);
-handle('POST', 'club', [], ['passive_after_days' => 5] + $kulupD, $D);
+check('gün sınırı kulüp ayarlarından değişmez', call('POST', 'club', [], ['passive_after_days' => 5] + $kulupD, $D)[0] === 400 && call('POST', 'club', [], ['passive_after_days' => 0] + $kulupD, $D)[0] === 200);
+q("UPDATE clubs SET passive_after_days=5 WHERE code='kulup-d'"); // Ayarını yeni sayfadan hiç değiştirmemiş eski kulüp
 $asan = array_map('intval', array_column(handle('GET', 'dues', [], [], $D)['over_limit'], 'id'));
 check('gün sınırını aşan borçlular listelenir', in_array($s2, $asan, true) && in_array($s3, $asan, true));
 check('yalnız listedeki sporcu pasife alınır', handle('POST', 'dues/passivate', [], ['athlete_ids' => [$s3, $s4]], $D)['count'] === 1 && (int)array_column(handle('GET', 'athletes', [], [], $D)['rows'], 'is_active', 'id')[$s4] === 1);
@@ -599,6 +600,61 @@ check('yeni önizleme eskisini kapatır', call('GET', 'me', [], [], $oz)[0] === 
 check('önizlemeden çıkış yöneticinin oturumunu kapatmaz', call('POST', 'logout', [], [], $oz2)[0] === 200 && call('GET', 'me', [], [], $oz2)[0] === 401 && call('GET', 'me', [], [], $B)[0] === 200);
 $oz = handle('POST', 'preview', [], ['user_id' => $veliler[0]['id']], $B)['auth']['access_token']; q('UPDATE users SET is_active=0 WHERE id=?', [$me($B)['user']['id']]);
 check('kapatılan yöneticinin önizlemesi de kapanır', call('GET', 'me', [], [], $oz)[0] === 401);
+
+// ---- Pasife düşme ayarı, yeniden aktif etme, yönetim paneli, takımlar ----
+$kE = create_club('kulup-e', 'Pasif Kulübü', 'E Yönetici', '5551114400', 'sifre12345', 'football'); $cE = $kE['club_id']; $E = login('kulup-e', '5551114400', 'sifre12345');
+handle('POST', 'club', [], ['name' => 'Pasif Kulübü', 'dues_amount' => 1000, 'dues_day' => 1], $E); $gE = handle('POST', 'groups', [], ['name' => 'U10'], $E)['id'];
+$ekle = fn(string $ad, string $tel) => handle('POST', 'athletes', [], ['full_name' => $ad, 'birth_date' => '2015-01-01', 'group_id' => $gE, 'guardian_name' => 'Veli', 'guardian_phone' => $tel, 'jersey_no' => 7, 'position' => 'Kaleci'], $E);
+$e1 = $ekle('Borçlu Bir', '5558800001'); $e2 = $ekle('Borçsuz İki', '5558800002'); $e3 = $ekle('Korunan Üç', '5558800003'); $e4 = $ekle('Yeni Borç', '5558800004');
+$pE = login('kulup-e', '5558800001', $e1['parent_initial_password']);
+handle('POST', 'users', [], ['role' => 'coach', 'full_name' => 'E Hoca', 'phone' => '5558800009', 'password' => 'hoca12345', 'group_ids' => [$gE]], $E); $hE = login('kulup-e', '5558800009', 'hoca12345');
+$borcYaz = function (int $id, int $gun) use ($cE) { static $n = 0; $n++; q('INSERT INTO dues_charges(club_id,athlete_id,period,amount_kurus,discount_kurus,due_date,created_at) VALUES(?,?,?,?,?,?,?)', [$cE, $id, date('Y-m', strtotime(date('Y-m-01') . " -$n months")), 100000, 0, date('Y-m-d', strtotime("-$gun days")), now()]); return (int)App::$pdo->lastInsertId(); };
+$b1a = $borcYaz($e1['id'], 70); $b1b = $borcYaz($e1['id'], 40); $borcYaz($e3['id'], 90); $borcYaz($e4['id'], 10);
+handle('POST', 'dues/no-passive', [], ['athlete_id' => $e3['id'], 'value' => 1], $E);
+$aktif = fn(int $id) => (int)q('SELECT is_active FROM athletes WHERE id=?', [$id])->fetchColumn(); $bag = fn(int $id) => q('SELECT group_id,parent_user_id,user_id,guardian_phone,jersey_no,position FROM athletes WHERE id=?', [$id])->fetch();
+$gunE = date('Y-m-d', strtotime('+3 days')); $tE = handle('POST', 'trainings', [], ['group_id' => $gE, 'training_date' => $gunE, 'start_time' => '18:00'], $E)['id'];
+handle('POST', 'trainings/reply', [], ['athlete_id' => $e1['id'], 'training_id' => $tE, 'reply' => 'yes'], $pE); $bag0 = $bag($e1['id']);
+$pas = handle('GET', 'passive', [], [], $E);
+check('pasife düşme kapalı başlar ve kimse düşmez', $pas['auto'] === 0 && $pas['locked_until'] === null && count($pas['overdue']) === 3 && $aktif($e1['id']) === 1);
+check('geçersiz gün reddedilir', call('POST', 'passive/settings', [], ['auto' => 1, 'days' => 0], $E)[0] === 400 && call('POST', 'passive/settings', [], ['auto' => 1, 'days' => 366], $E)[0] === 400 && call('POST', 'passive/settings', [], ['auto' => 1, 'days' => 'x'], $E)[0] === 400);
+check('ayarı yalnız yönetici görür ve değiştirir', call('GET', 'passive', [], [], $hE)[0] === 403 && call('GET', 'passive', [], [], $pE)[0] === 403 && call('POST', 'passive/settings', [], ['auto' => 1, 'days' => 30], $pE)[0] === 403 && call('POST', 'passive/activate', [], ['athlete_id' => $e1['id']], $hE)[0] === 403);
+$ay = handle('POST', 'passive/settings', [], ['auto' => 1, 'days' => 30], $E);
+check('açılınca yalnız sınırı aşan ve korunmayan düşer', $ay['passivated'] === 1 && $aktif($e1['id']) === 0 && $aktif($e2['id']) === 1 && $aktif($e3['id']) === 1 && $aktif($e4['id']) === 1);
+check('pasife düşünce grup, veli ve yanıt bağı kopmaz', $bag($e1['id']) === $bag0 && (int)$bag0['parent_user_id'] > 0 && (int)q('SELECT COUNT(*) FROM training_replies WHERE athlete_id=?', [$e1['id']])->fetchColumn() === 1);
+$sat = array_column($ay['rows'], null, 'id')[$e1['id']]; check('pasif listesi borcu, nedeni ve grubu yazar', $sat['debt'] === 2000.0 && $sat['months'] === 2 && $sat['passive_reason'] === 'debt' && $sat['group_name'] === 'U10' && $sat['passive_since'] === date('Y-m-d') && $sat['has_parent'] === 1);
+check('veli pasif çocuğunu yine görür', handle('GET', 'home', [], [], $pE)['children'][0]['full_name'] === 'Borçlu Bir');
+check('ayar ayda bir kez değişir', call('POST', 'passive/settings', [], ['auto' => 0, 'days' => 30], $E)[0] === 409 && call('POST', 'passive/settings', [], ['auto' => 1, 'days' => 45], $E)[0] === 409 && $ay['locked_until'] === date('Y-m-d', strtotime('+30 days')));
+check('aynı ayarı yeniden kaydetmek hata vermez', call('POST', 'passive/settings', [], ['auto' => 1, 'days' => 30], $E)[0] === 200);
+// Yeniden aktif etme
+check('aidat almadan aktif edilmez', call('POST', 'passive/activate', [], ['athlete_id' => $e1['id'], 'method' => 'cash'], $E)[0] === 400 && $aktif($e1['id']) === 0);
+$kE0 = handle('GET', 'cash', [], [], $E)['balance']['total'];
+check('başka sporcunun ayı ile aktif edilmez', call('POST', 'passive/activate', [], ['athlete_id' => $e1['id'], 'charge_ids' => [$b1a, $borcYaz($e2['id'], 5)], 'method' => 'cash'], $E)[0] === 409 && handle('GET', 'cash', [], [], $E)['balance']['total'] === $kE0);
+check('başka kulüp aktif edemez', call('POST', 'passive/activate', [], ['athlete_id' => $e1['id'], 'charge_ids' => [$b1a], 'method' => 'cash'], $D)[0] === 404 && $aktif($e1['id']) === 0);
+$ak = handle('POST', 'passive/activate', [], ['athlete_id' => $e1['id'], 'charge_ids' => [$b1a], 'method' => 'cash'], $E);
+check('aidat alınınca aynı bağlarla aktif olur', $ak['amount'] === 1000.0 && $aktif($e1['id']) === 1 && $bag($e1['id']) === $bag0 && handle('GET', 'cash', [], [], $E)['balance']['total'] === $kE0 + 1000.0 && (int)handle('GET', 'home', [], [], $pE)['children'][0]['next_training']['id'] === $tE && handle('GET', 'home', [], [], $pE)['children'][0]['next_training']['reply'] === 'yes');
+check('aktif sporcu ikinci kez aktif edilmez', call('POST', 'passive/activate', [], ['athlete_id' => $e1['id'], 'charge_ids' => [$b1b], 'method' => 'cash'], $E)[0] === 409);
+$dun = fn() => q('UPDATE clubs SET passive_checked_on=? WHERE id=?', [date('Y-m-d', strtotime('-1 day')), $cE]);
+$dun(); handle('GET', 'home', [], [], $E); check('kalan borçta gün sayımı aktif edildiği günden başlar', $aktif($e1['id']) === 1);
+q('UPDATE athletes SET passive_grace=? WHERE id=?', [date('Y-m-d', strtotime('-31 days')), $e1['id']]); handle('GET', 'home', [], [], $E); check('denetim günde bir kez çalışır', $aktif($e1['id']) === 1);
+$dun(); handle('GET', 'home', [], [], $pE); check('ertesi gün veli girse de sınırı aşan kendiliğinden düşer', $aktif($e1['id']) === 0 && (int)q("SELECT COUNT(*) FROM notifications WHERE club_id=? AND kind='passive'", [$cE])->fetchColumn() >= 1);
+q("UPDATE club_sports SET limit_parent=2 WHERE club_id=?", [$cE]); $kE1 = handle('GET', 'cash', [], [], $E)['balance']['total'];
+check('veli hakkı doluysa aktif edilmez ve para yazılmaz', call('POST', 'passive/activate', [], ['athlete_id' => $e1['id'], 'charge_ids' => [$b1b], 'method' => 'cash'], $E)[0] === 409 && $aktif($e1['id']) === 0 && handle('GET', 'cash', [], [], $E)['balance']['total'] === $kE1);
+q('UPDATE club_sports SET limit_parent=NULL WHERE club_id=?', [$cE]); q('UPDATE clubs SET passive_changed_at=? WHERE id=?', [date('Y-m-d H:i:s', strtotime('-30 days')), $cE]);
+check('otuz gün sonra ayar yeniden değişir', call('POST', 'passive/settings', [], ['auto' => 0, 'days' => 30], $E)[0] === 200 && handle('GET', 'dues', [], [], $E)['over_limit'] === []);
+q("UPDATE dues_charges SET due_date='2020-01-01' WHERE athlete_id=?", [$e4['id']]); $dun(); handle('GET', 'home', [], [], $E); check('kapalıyken kimse düşmez', $aktif($e4['id']) === 1);
+handle('POST', 'athletes', [], ['id' => $e2['id'], 'full_name' => 'Borçsuz İki', 'birth_date' => '2015-01-01', 'group_id' => $gE, 'guardian_phone' => '5558800002', 'is_active' => 0], $E);
+check('elle pasife alınan da listede', array_column(handle('GET', 'passive', [], [], $E)['rows'], 'passive_reason', 'id')[$e2['id']] === 'manual');
+q('DELETE FROM dues_charges WHERE athlete_id=?', [$e2['id']]); check('borcu olmayan aidatsız aktif edilir', call('POST', 'passive/activate', [], ['athlete_id' => $e2['id']], $E)[0] === 200 && $aktif($e2['id']) === 1);
+// Panel, geçmiş, takımlar
+$pn = handle('GET', 'panel', [], [], $E);
+check('panel sayıları doğru', $pn['counts']['athletes'] === 3 && $pn['counts']['passive'] === 1 && $pn['counts']['coaches'] === 1 && $pn['counts']['parents'] === 4 && $pn['counts']['groups'] === 1 && $pn['debtors'] === 2 && $pn['todo']['corrections'] === 0);
+$gc = handle('GET', 'history', [], [], $E); check('geçmiş kimin ne yaptığını yazar', in_array('Sporcuyu yeniden aktif etti', array_column($gc['rows'], 'text'), true) && in_array('Kendiliğinden', array_column($gc['rows'], 'who'), true) && in_array('Borçlu Bir', array_column($gc['rows'], 'target'), true));
+$gc2 = handle('GET', 'history', ['before' => $gc['rows'][2]['id']], [], $E); check('geçmiş sayfalanır', $gc2['rows'][0]['id'] < $gc['rows'][2]['id']);
+$eksik = array_diff(q('SELECT DISTINCT action FROM audit_log')->fetchAll(PDO::FETCH_COLUMN), array_keys(HISTORY_LABELS)); check('bütün işlemlerin adı var: ' . implode(',', $eksik), !$eksik);
+check('panel ve geçmiş yalnız yöneticinin', $denied(call('GET', 'panel', [], [], $hE)) && $denied(call('GET', 'panel', [], [], $pE)) && $denied(call('GET', 'history', [], [], $hE)) && $denied(call('GET', 'history', [], [], $pE)));
+$tk = handle('GET', 'teams', [], [], login('kulup-e', '5558800002', $e2['parent_initial_password']));
+check('veli takımını görür, başka çocuğun adını görmez', count($tk['rows']) === 1 && $tk['rows'][0]['athlete_count'] === 3 && $tk['rows'][0]['coaches'] === ['E Hoca'] && array_column($tk['rows'][0]['children'], 'full_name') === ['Borçsuz İki'] && !str_contains(json_encode($tk, JSON_UNESCAPED_UNICODE), 'Korunan'));
+check('takım sayfası yönetici ve hocaya kapalı', $denied(call('GET', 'teams', [], [], $hE)));
 
 array_map('unlink', glob($yuklemeDizini . '/*/*.jpg')); array_map('rmdir', glob($yuklemeDizini . '/*')); @rmdir($yuklemeDizini);
 

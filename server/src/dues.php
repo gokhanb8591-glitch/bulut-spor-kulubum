@@ -119,24 +119,33 @@ function r_dues(array $u, array $qy): array {
         'summary' => ['total' => lira($sum['total']), 'paid' => lira($sum['paid']), 'remaining' => lira($sum['total'] - $sum['paid']), 'paid_count' => $sum['paid_count'], 'count' => $sum['count'], 'overdue_total' => lira($debt)]];
 }
 /**
- * Günü geçmiş borcu olan aktif sporcular ve borç ödenmezse pasif sınırına ulaşacakları gün.
- * "Pasife düşmesin" işaretli sporcular listede no_passive=1 ile gelir, pasife alınamaz.
+ * Günü geçmiş borcu olan aktif sporcular ve borcun kaç gündür beklediği. Yeniden aktif edilen sporcuda gün sayısı o tarihten başlar.
+ * $all ise yetkili bütün branşlar.
  */
-function dues_at_risk(array $u): array {
-    $days = (int)q('SELECT passive_after_days FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn();
-    if ($days <= 0) return [];
-    $args = [$u['club_id'], date('Y-m-d')]; $view = group_filter_sql($u, 'a.group_id', $args);
-    $rows = q('SELECT a.id,a.full_name,a.no_passive,a.jersey_no,a.photo_path,g.name group_name,MIN(c.due_date) oldest,COUNT(*) months,SUM(c.amount_kurus-' . PAID_SQL . ') debt FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
+function overdue_athletes(array $u, bool $all = false): array {
+    $args = [$u['club_id'], date('Y-m-d')]; $view = group_filter_sql($u, 'a.group_id', $args, $all);
+    $rows = q('SELECT a.id,a.full_name,a.no_passive,a.passive_grace,a.jersey_no,a.photo_path,g.name group_name,MIN(c.due_date) oldest,COUNT(*) months,SUM(c.amount_kurus-' . PAID_SQL . ') debt FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
                JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id
-               WHERE c.club_id=? AND a.is_active=1 AND c.due_date<? AND c.amount_kurus>' . PAID_SQL . $view . ' GROUP BY a.id,a.full_name,a.no_passive,a.jersey_no,a.photo_path,g.name ORDER BY oldest,a.full_name', $args)->fetchAll();
+               WHERE c.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND c.due_date<? AND c.amount_kurus>' . PAID_SQL . $view . ' GROUP BY a.id,a.full_name,a.no_passive,a.passive_grace,a.jersey_no,a.photo_path,g.name ORDER BY oldest,a.full_name', $args)->fetchAll();
     foreach ($rows as &$r) {
-        $r['debt'] = lira($r['debt']); $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']);
-        $r['passive_on'] = date('Y-m-d', strtotime($r['oldest'] . ' +' . ($days + 1) . ' days')); $r['over'] = $r['passive_on'] <= date('Y-m-d') ? 1 : 0;
+        $r['debt'] = lira($r['debt']); $r['photo_v'] = photo_version($r['photo_path']);
+        $r['counted_from'] = max($r['oldest'], (string)$r['passive_grace']); $r['overdue_days'] = (int)round((strtotime(date('Y-m-d')) - strtotime($r['counted_from'])) / 86400);
+        unset($r['photo_path'], $r['passive_grace']);
     }
     return $rows;
 }
-/** Kulüp ayarındaki gün sınırını aşanlar. Pasife alma kararını yönetici verir. */
-function dues_over_limit(array $u): array { return array_values(array_filter(dues_at_risk($u), fn($r) => $r['over'] && !(int)$r['no_passive'])); }
+/**
+ * Borç ödenmezse pasif sınırına ulaşacakları günle birlikte borçlu sporcular.
+ * "Pasife düşmesin" işaretli sporcular listede no_passive=1 ile gelir, pasife alınamaz.
+ */
+function dues_at_risk(array $u, bool $all = false): array {
+    $days = passive_days($u['club_id']); if ($days <= 0) return [];
+    $rows = overdue_athletes($u, $all);
+    foreach ($rows as &$r) { $r['passive_on'] = date('Y-m-d', strtotime($r['counted_from'] . ' +' . ($days + 1) . ' days')); $r['over'] = $r['passive_on'] <= date('Y-m-d') ? 1 : 0; }
+    return $rows;
+}
+/** Gün sınırını aşanlar. */
+function dues_over_limit(array $u, bool $all = false): array { return array_values(array_filter(dues_at_risk($u, $all), fn($r) => $r['over'] && !(int)$r['no_passive'])); }
 /** "Pasife düşmesin" işaretini koyar ya da kaldırır; borcu değiştirmez. */
 function r_dues_no_passive(array $u, array $b): array {
     need_role($u, 'admin'); $a = athlete_row($u, (int)($b['athlete_id'] ?? 0)); $on = empty($b['value']) ? 0 : 1;
@@ -149,7 +158,7 @@ function r_dues_passivate(array $u, array $b): array {
     $allowed = array_map('intval', array_column(dues_over_limit($u), 'id'));
     $ids = array_values(array_intersect(array_map('intval', (array)($b['athlete_ids'] ?? [])), $allowed));
     if (!$ids) fail('Pasife alınacak sporcu seçin.');
-    foreach ($ids as $id) { q('UPDATE athletes SET is_active=0 WHERE club_id=? AND id=?', [$u['club_id'], $id]); audit($u, 'athlete.passive_debt', 'athlete', $id); }
+    foreach ($ids as $id) { athlete_set_active($u['club_id'], $id, false, 'debt'); audit($u, 'athlete.passive_debt', 'athlete', $id); }
     return ['count' => count($ids)];
 }
 /** Bir sporcunun aidat dökümü: yönetici ya da sporcunun velisi. */

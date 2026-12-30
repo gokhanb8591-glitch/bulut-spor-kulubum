@@ -16,8 +16,11 @@ import 'yonetim.dart';
 
 /// Kadro: grup sekmeleri ve fotoğraflı sporcu kartları.
 class KadroSayfasi extends StatefulWidget {
-  const KadroSayfasi({super.key, required this.api, required this.yonetici});
+  const KadroSayfasi({super.key, required this.api, required this.yonetici, this.velisiz = false});
   final Api api;
+
+  /// Yalnız veli hesabı olmayan aktif sporcular.
+  final bool velisiz;
   final bool yonetici;
   @override
   State<KadroSayfasi> createState() => _KadroSayfasiState();
@@ -46,7 +49,7 @@ class _KadroSayfasiState extends State<KadroSayfasi> with Yukleyici {
     final api = widget.api;
     final gruplar = jsonSatirlar(veri['groups']);
     final aranan = kucukHarf(_ara.trim());
-    final liste = jsonSatirlar(veri['athletes']).where((s) => (_grup.isEmpty || '${s['group_id']}' == _grup) && kucukHarf('${s['full_name']} ${s['jersey_no'] ?? ''}').contains(aranan)).toList()
+    final liste = jsonSatirlar(veri['athletes']).where((s) => (!widget.velisiz || (jsonEvet(s['is_active']) && !jsonEvet(s['has_parent']) && !jsonEvet(s['has_account']))) && (_grup.isEmpty || '${s['group_id']}' == _grup) && kucukHarf('${s['full_name']} ${s['jersey_no'] ?? ''}').contains(aranan)).toList()
       ..sort((a, b) => (jsonEvet(a['is_active']) ? 0 : 1).compareTo(jsonEvet(b['is_active']) ? 0 : 1));
     return Material(
       color: Renk.zemin,
@@ -54,7 +57,7 @@ class _KadroSayfasiState extends State<KadroSayfasi> with Yukleyici {
         UstBolum(
           brans: '${api.brans['key'] ?? ''}',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SayfaBasligi(api.bransMetni('roster_label', M.kadro), dugme: widget.yonetici ? EkleDugmesi(M.sporcuEkle, onPressed: _ekle) : null),
+            SayfaBasligi(widget.velisiz ? M.velisizBaslik : api.bransMetni('roster_label', M.kadro), dugme: widget.yonetici ? EkleDugmesi(M.sporcuEkle, onPressed: _ekle) : null),
             const SizedBox(height: 12),
             TextField(
               onChanged: (v) => setState(() => _ara = v),
