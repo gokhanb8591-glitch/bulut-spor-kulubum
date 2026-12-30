@@ -109,6 +109,7 @@ function r_athlete_card(array $u, array $qy): array {
             JOIN club_matches m ON m.club_id=s.club_id AND m.id=s.match_id JOIN club_groups g ON g.club_id=m.club_id AND g.id=m.group_id
             WHERE s.club_id=? AND s.athlete_id=? AND m.status='played' ORDER BY m.match_date DESC,m.id DESC", [$u['club_id'], $a['id']])->fetchAll();
     $att = q('SELECT x.status,COUNT(*) n FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND ' . DONE_SQL . ' GROUP BY x.status', [$u['club_id'], $a['id']])->fetchAll(PDO::FETCH_KEY_PAIR);
+    $m = individual_titles($u, $m);
     $out = ['matches' => array_slice($m, 0, 20), 'match_count' => count($m), 'points' => array_sum(array_map('intval', array_column($m, 'points'))), 'attendance' => array_map('intval', $att + ['present' => 0, 'late' => 0, 'absent' => 0, 'excused' => 0])];
     // Son altı ayın katılımı ve son on idman
     $rows = q('SELECT t.training_date,t.start_time,x.status,x.late_minutes FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND t.training_date>=? AND ' . DONE_SQL . ' ORDER BY t.training_date,t.start_time,t.id',

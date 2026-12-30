@@ -19,6 +19,12 @@ function club_sport(array $u): array { return sport_template((string)q('SELECT s
 
 // ---- Maç programı --------------------------------------------------------------
 
+/** Bireysel branşta rakip gösterilmez; takım branşından kalan adsız kayıtta rakibin adı başlık olur. */
+function individual_titles(array $u, array $rows): array {
+    if (club_sport($u)['team']) return $rows;
+    foreach ($rows as &$r) { $r['title'] = $r['title'] !== '' ? $r['title'] : $r['opponent']; $r['opponent'] = ''; }
+    return $rows;
+}
 function match_rows(array $u, string $where, array $whereArgs, string $order, int $limit): array {
     $args = array_merge([$u['club_id']], $whereArgs);
     $sql = "SELECT m.id,m.group_id,g.name group_name,m.title,m.opponent,m.is_home,m.place,m.match_date,m.start_time,m.note,m.status,
@@ -26,7 +32,7 @@ function match_rows(array $u, string $where, array $whereArgs, string $order, in
             (SELECT COUNT(*) FROM match_squad s WHERE s.club_id=m.club_id AND s.match_id=m.id) squad_count
             FROM club_matches m JOIN club_groups g ON g.club_id=m.club_id AND g.id=m.group_id
             WHERE m.club_id=? AND $where" . visible_filter_sql($u, 'm.group_id', $args) . " ORDER BY $order LIMIT $limit";
-    $rows = q($sql, $args)->fetchAll();
+    $rows = individual_titles($u, q($sql, $args)->fetchAll());
     // Veli kadroda yalnız kendi çocuğunun adını görür, diğer çocukların adını görmez.
     if ($u['role'] === 'parent') foreach ($rows as &$r)
         $r['my_children'] = q('SELECT a.full_name FROM match_squad s JOIN athletes a ON a.club_id=s.club_id AND a.id=s.athlete_id
@@ -56,7 +62,8 @@ function r_match(array $u, array $qy): array {
                  FROM athletes a LEFT JOIN match_squad s ON s.club_id=a.club_id AND s.athlete_id=a.id AND s.match_id=?
                  WHERE a.club_id=? AND ((a.group_id=? AND a.is_active=1) OR s.athlete_id IS NOT NULL) ORDER BY a.full_name',
                 [$rows[0]['id'], $u['club_id'], $rows[0]['group_id']])->fetchAll();
-    foreach ($roster as &$r) { $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']); }
+    $positions = club_sport($u)['positions'];
+    foreach ($roster as &$r) { $r['position'] = sport_position($positions, $r['position']); $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']); }
     $out['roster'] = $roster;
     return $out;
 }

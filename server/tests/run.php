@@ -480,6 +480,48 @@ check('saha adresi https dışında bağlantı kabul etmez, eski uygulama adresi
 $cn = (string)$cc['full_name']; handle('POST', 'athletes/erase', [], ['id' => $cc['id'], 'confirm_name' => $cn], $B);
 check('silinen sporcunun yanıtı ve hocadaki bildirimi de gider', !q('SELECT 1 FROM training_replies WHERE athlete_id=?', [$cc['id']])->fetchColumn() && !q("SELECT 1 FROM notifications WHERE club_id=? AND kind='reply' AND title LIKE ?", [$clubB, "%$cn%"])->fetchColumn());
 
+// ---- 20) Branş seçimi ----
+$me = fn(string $t) => handle('GET', 'me', [], [], $t);
+check('branş listesi yalnız yöneticiye açık', count(handle('GET', 'sports', [], [], $B)['rows']) === count(SPORTS) && call('GET', 'sports', [], [], $pB)[0] === 403);
+check('veli ve hoca branş değiştiremez', call('POST', 'club/sport', [], ['sport' => 'football'], $pB)[0] === 403 && call('POST', 'club/sport', [], ['sport' => 'football'], $coachB)[0] === 403);
+check('geçersiz branş reddedilir', call('POST', 'club/sport', [], ['sport' => 'x'], $B)[0] === 400);
+handle('POST', 'club/theme', [], ['mode' => 'original'], $B);
+$onceA = $me($A)['club']; $m0 = array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position', 'id');
+$r = handle('POST', 'club/sport', [], ['sport' => 'football'], $B);
+check('branş değişir, seçim yapılmış sayılır ve rengi gelir', $r['sport']['key'] === 'football' && (int)$r['club']['sport_confirmed'] === 1 && $renk($B) === SPORTS['football']['colors']);
+check('branş yalnız o kulüpte değişir', $me($A)['club'] === $onceA && (int)$onceA['sport_confirmed'] === 0);
+check('eski branşın mevkisi gösterilmez', !array_filter(array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position'), fn($p) => $p !== '' && !in_array($p, SPORTS['football']['positions'], true)));
+handle('POST', 'club/theme', [], ['mode' => 'custom', 'color_primary' => '#123456', 'color_secondary' => '#FFFFFF'], $B);
+handle('POST', 'club/sport', [], ['sport' => 'basketball'], $B);
+check('elle seçilen renk branş değişince korunur', $renk($B) === ['#123456', '#FFFFFF']);
+check('eski branşa dönülünce mevkiler geri gelir', array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position', 'id') === $m0);
+q("UPDATE clubs SET code='ornek' WHERE id=?", [$clubB]);
+$demoMac = function (string $scope) use ($B) { return handle('GET', 'matches', ['scope' => $scope], [], $B)['rows']; };
+handle('POST', 'club/sport', [], ['sport' => 'football'], $B); $g3 = array_values(array_filter($demoMac('past'), fn($x) => $x['opponent'] === 'Çınar SK'));
+check('örnek kulüpte skor ve saha branşa uyar', $g3 && (int)$g3[0]['our_score'] === 3 && $g3[0]['place'] === 'Merkez Saha');
+handle('POST', 'club/sport', [], ['sport' => 'swimming'], $B); $g3 = array_values(array_filter($demoMac('past'), fn($x) => $x['title'] === 'Kış Kupası'));
+check('örnek kulüp bireysel branşta derece gösterir', $g3 && $g3[0]['our_score'] === null && $g3[0]['result_note'] === '2 altın, 1 gümüş' && $g3[0]['place'] === 'Merkez Havuz' && $g3[0]['opponent'] === '');
+$hepsiOlur = true; foreach (array_keys(SPORTS) as $k) $hepsiOlur = $hepsiOlur && call('POST', 'club/sport', [], ['sport' => $k], $B)[0] === 200 && call('GET', 'home', [], [], $B)[0] === 200; check('her branşa geçilir', $hepsiOlur);
+
+handle('POST', 'club/sport', [], ['sport' => 'taekwondo'], $B); foreach (['match_squad', 'club_matches'] as $tb) q("DELETE FROM $tb WHERE club_id=?", [$clubB]);
+check('örnek veri bireysel branşta da yüklenir', call('POST', 'demo/fill', [], [], $B)[0] === 200 && $me($B)['sport']['key'] === 'taekwondo' && in_array('Kış Kupası', array_column($demoMac('past'), 'title'), true));
+
+// ---- 21) Yöneticinin veli ve hoca ekranını görmesi ----
+$kisiler = handle('GET', 'preview', [], [], $B)['rows']; $veliler = array_values(array_filter($kisiler, fn($k) => $k['role'] === 'parent')); $hocalar = array_values(array_filter($kisiler, fn($k) => $k['role'] === 'coach'));
+check('önizleme listesinde çocuğu olan veliler ve hocalar var', $veliler && $hocalar && $veliler[0]['detail'] !== '' && !array_filter($kisiler, fn($k) => $k['role'] === 'admin'));
+check('önizleme yalnız yöneticiye açık', call('GET', 'preview', [], [], $pB)[0] === 403 && call('POST', 'preview', [], ['user_id' => $veliler[0]['id']], $coachB)[0] === 403);
+check('başka kulübün velisi önizlenemez', call('POST', 'preview', [], ['user_id' => $veliler[0]['id']], $A)[0] === 404 && !array_intersect($idsA($kisiler), $idsA(handle('GET', 'preview', [], [], $A)['rows'])));
+check('yönetici hesabı önizlenemez', call('POST', 'preview', [], ['user_id' => $me($B)['user']['id']], $B)[0] === 400);
+$oz = handle('POST', 'preview', [], ['user_id' => $veliler[0]['id']], $B)['auth']['access_token']; $ben = $me($oz)['user'];
+check('önizleme o velinin ekranını açar', $ben['role'] === 'parent' && $ben['id'] === (int)$veliler[0]['id'] && $ben['preview'] === true && handle('GET', 'home', [], [], $oz)['children'] && $me($B)['user']['preview'] === false);
+check('önizlemede yönetici verisi kapalı', call('GET', 'cash', [], [], $oz)[0] === 403 && call('GET', 'dues', [], [], $oz)[0] === 403);
+$kapali = true; foreach (['trainings/reply', 'users/password', 'notifications/read', 'club', 'preview', 'attendance'] as $yol) $kapali = $kapali && call('POST', $yol, [], [], $oz)[0] === 403; check('önizlemede hiçbir şey değiştirilemez', $kapali);
+$oz2 = handle('POST', 'preview', [], ['user_id' => $hocalar[0]['id']], $B)['auth']['access_token'];
+check('yeni önizleme eskisini kapatır', call('GET', 'me', [], [], $oz)[0] === 401 && $me($oz2)['user']['role'] === 'coach');
+check('önizlemeden çıkış yöneticinin oturumunu kapatmaz', call('POST', 'logout', [], [], $oz2)[0] === 200 && call('GET', 'me', [], [], $oz2)[0] === 401 && call('GET', 'me', [], [], $B)[0] === 200);
+$oz = handle('POST', 'preview', [], ['user_id' => $veliler[0]['id']], $B)['auth']['access_token']; q('UPDATE users SET is_active=0 WHERE id=?', [$me($B)['user']['id']]);
+check('kapatılan yöneticinin önizlemesi de kapanır', call('GET', 'me', [], [], $oz)[0] === 401);
+
 array_map('unlink', glob($yuklemeDizini . '/*/*.jpg')); array_map('rmdir', glob($yuklemeDizini . '/*')); @rmdir($yuklemeDizini);
 
 echo "Geçen: $pass\n";

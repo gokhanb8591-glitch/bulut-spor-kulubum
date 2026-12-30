@@ -7,6 +7,7 @@ require_once __DIR__ . '/dues.php';
 require_once __DIR__ . '/insights.php';
 require_once __DIR__ . '/theme.php';
 require_once __DIR__ . '/family.php';
+require_once __DIR__ . '/preview.php';
 require_once __DIR__ . '/demo.php';
 
 const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
@@ -16,6 +17,8 @@ function handle(string $method, string $route, array $query, array $body, ?strin
     if ($route === 'login' && $method === 'POST') return r_login($body);
     $u = auth_user($token);
     $key = $method . ' ' . $route;
+    // Yönetici başkasının ekranına yalnız bakar; onun adına yanıt veremez, kayıt değiştiremez.
+    if ($u['preview'] && $method !== 'GET' && $key !== 'POST logout') fail('Önizlemedesiniz, burada değişiklik yapılmaz.', 403);
     return match ($key) {
         'POST logout' => r_logout($token),
         'GET me' => r_me($u),
@@ -68,6 +71,10 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST athletes/erase' => r_athlete_erase($u, $body),
         'POST club/logo' => r_club_logo_save($u, $body),
         'POST club/theme' => r_club_theme($u, $body),
+        'GET sports' => r_sports($u),
+        'POST club/sport' => r_club_sport($u, $body),
+        'GET preview' => r_preview_people($u),
+        'POST preview' => r_preview_start($u, $body),
         'GET club-logo' => r_club_logo($u),
         'GET dues' => r_dues($u, $query),
         'GET dues/athlete' => r_dues_athlete($u, $query),
@@ -117,7 +124,7 @@ function r_login(array $b): array {
 function r_logout(?string $token): array { q('DELETE FROM auth_tokens WHERE token_hash=?', [hash('sha256', (string)$token)]); return ['ok' => true]; }
 
 function r_me(array $u): array {
-    $club = q('SELECT id,code,name,sport,logo_path,logo_colors,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days,sibling_discount,dues_auto,iban,iban_name,pay_note,contact_phone FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $club = q('SELECT id,code,name,sport,sport_confirmed,logo_path,logo_colors,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days,sibling_discount,dues_auto,iban,iban_name,pay_note,contact_phone FROM clubs WHERE id=?', [$u['club_id']])->fetch();
     $club['logo_v'] = photo_version($club['logo_path']); unset($club['logo_path']);
     return ['user' => $u, 'club' => $club, 'sport' => sport_template($club['sport']), 'groups' => r_groups($u)['rows']];
 }
@@ -284,7 +291,9 @@ function r_athletes(array $u, array $qy): array {
     if (($qy['active'] ?? '') !== '') { $sql .= ' AND a.is_active=?'; $args[] = (int)$qy['active']; }
     $rows = q($sql . ' ORDER BY a.full_name', $args)->fetchAll();
     $debts = $u['role'] === 'admin' ? q('SELECT c.athlete_id,SUM(c.amount_kurus-' . PAID_SQL . ') FROM dues_charges c WHERE c.club_id=? AND c.due_date<? GROUP BY c.athlete_id', [$u['club_id'], date('Y-m-d')])->fetchAll(PDO::FETCH_KEY_PAIR) : [];
+    $positions = club_sport($u)['positions'];
     foreach ($rows as &$r) {
+        $r['position'] = sport_position($positions, $r['position']);
         $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']);
         $r['attendance_rate'] = (int)$r['att_total'] > 0 ? (int)round(100 * (int)$r['att_came'] / (int)$r['att_total']) : null;
         unset($r['att_total'], $r['att_came']);

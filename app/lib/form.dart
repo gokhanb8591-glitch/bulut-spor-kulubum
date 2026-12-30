@@ -32,8 +32,8 @@ Future<ImageSource?> fotoKaynagiSec(BuildContext context) {
     context: context,
     builder: (c) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(leading: const Icon(Icons.photo_camera), title: const Text(M.kameradan), onTap: () => Navigator.pop(c, ImageSource.camera)),
-        ListTile(leading: const Icon(Icons.photo_library), title: const Text(M.galeriden), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+        ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text(M.kameradan), onTap: () => Navigator.pop(c, ImageSource.camera)),
+        ListTile(leading: const Icon(Icons.photo_library_rounded), title: const Text(M.galeriden), onTap: () => Navigator.pop(c, ImageSource.gallery)),
       ]),
     ),
   );
@@ -175,7 +175,7 @@ class _FormSayfasiState extends State<FormSayfasi> {
         return _SecimKutusu(
           etiket: a.etiket,
           deger: v == null || '$v'.isEmpty ? '' : tarihGoster(v),
-          simge: Icons.calendar_today,
+          simge: Icons.calendar_today_rounded,
           onTap: () async {
             final simdi = DateTime.now();
             final secilen = await showDatePicker(
@@ -192,7 +192,7 @@ class _FormSayfasiState extends State<FormSayfasi> {
         return _SecimKutusu(
           etiket: a.etiket,
           deger: v,
-          simge: Icons.schedule,
+          simge: Icons.schedule_rounded,
           onTap: () async {
             final p = v.split(':');
             final ilk = p.length == 2 ? TimeOfDay(hour: int.tryParse(p[0]) ?? 17, minute: int.tryParse(p[1]) ?? 0) : const TimeOfDay(hour: 17, minute: 0);
@@ -240,7 +240,7 @@ class _FormSayfasiState extends State<FormSayfasi> {
       case AlanTuru.renk:
         final secili = '${_d[a.ad] ?? ''}'.toUpperCase();
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(a.etiket, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi))),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(a.etiket, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi))),
           Wrap(spacing: 10, runSpacing: 10, children: [
             for (final r in {if (RegExp(r'^#[0-9A-F]{6}$').hasMatch(secili)) secili, ..._renkler})
               Semantics(
@@ -254,7 +254,7 @@ class _FormSayfasiState extends State<FormSayfasi> {
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(color: Color(0xFF000000 | int.parse(r.substring(1), radix: 16)), shape: BoxShape.circle, border: Border.all(color: r == secili ? Renk.yazi : const Color(0x22000000), width: r == secili ? 4 : 1)),
-                    child: r == secili ? const Icon(Icons.check, color: Colors.white) : null,
+                    child: r == secili ? const Icon(Icons.check_rounded, color: Colors.white) : null,
                   ),
                 ),
               ),
@@ -347,7 +347,7 @@ class ListeSayfasiState extends State<ListeSayfasi> {
             child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 16, 16, 28), children: [
               if (_hata != null) Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               if (!_mesgul && _hata == null && _satirlar.isEmpty) const BosDurum(simge: Icons.inbox_outlined, metin: M.kayitYok),
-              for (final s in _satirlar) Padding(padding: const EdgeInsets.only(bottom: 10), child: Kart(padding: const EdgeInsets.symmetric(vertical: 4), child: widget.satir(context, s, yenile))),
+              if (_satirlar.isNotEmpty) ListeKarti(girinti: 16, satirlar: [for (final s in _satirlar) widget.satir(context, s, yenile)]),
             ]),
           ),
         ),

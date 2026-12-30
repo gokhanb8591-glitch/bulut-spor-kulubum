@@ -20,15 +20,15 @@ class BildirimlerSayfasi extends StatefulWidget {
 
 class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici {
   static const _simgeler = {
-    'news': (Icons.newspaper, Color(0xFF7A3FA0)),
-    'match': (Icons.emoji_events, Color(0xFFC77700)),
-    'payment': (Icons.check_circle, Renk.yesil),
-    'dues': (Icons.payments, Renk.mavi),
-    'remind': (Icons.notification_important, Renk.kirmizi),
-    'attendance': (Icons.fact_check, Renk.kirmizi),
-    'training': (Icons.event_busy, Renk.kirmizi),
-    'reply': (Icons.event_busy, Color(0xFFC77700)),
-    'correction': (Icons.rule, Renk.mavi),
+    'news': (Icons.newspaper_rounded, Color(0xFF7A3FA0)),
+    'match': (Icons.emoji_events_rounded, Color(0xFFC77700)),
+    'payment': (Icons.check_circle_rounded, Renk.yesil),
+    'dues': (Icons.payments_rounded, Renk.mavi),
+    'remind': (Icons.notification_important_rounded, Renk.kirmizi),
+    'attendance': (Icons.fact_check_rounded, Renk.kirmizi),
+    'training': (Icons.event_busy_rounded, Renk.kirmizi),
+    'reply': (Icons.event_busy_rounded, Color(0xFFC77700)),
+    'correction': (Icons.rule_rounded, Renk.mavi),
   };
 
   @override
@@ -78,11 +78,11 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
                 await _okundu();
                 if (mounted) await yukle();
               },
-              icon: Icon(Icons.done_all, color: Renk.ana),
+              icon: Icon(Icons.done_all_rounded, color: Renk.ana),
               tooltip: M.hepsiOkundu,
             ),
       cocuklar: [
-        if (!mesgul && hata == null && satirlar.isEmpty) const BosDurum(simge: Icons.notifications_none, metin: M.bildirimYok),
+        if (!mesgul && hata == null && satirlar.isEmpty) const BosDurum(simge: Icons.notifications_none_rounded, metin: M.bildirimYok),
         for (final b in satirlar)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -91,13 +91,13 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
               onTap: () => _ac(b),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Builder(builder: (_) {
-                  final (simge, renk) = _simgeler['${b['kind']}'] ?? (Icons.notifications, Renk.ana);
+                  final (simge, renk) = _simgeler['${b['kind']}'] ?? (Icons.notifications_rounded, Renk.ana);
                   return SimgeRozeti(simge, renk: renk);
                 }),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${b['title']}', style: TextStyle(fontWeight: jsonEvet(b['is_read']) ? FontWeight.w600 : FontWeight.w800, fontSize: 15, color: Renk.yazi)),
+                    Text('${b['title']}', style: TextStyle(fontWeight: jsonEvet(b['is_read']) ? FontWeight.w500 : FontWeight.w600, fontSize: 14.5, color: Renk.yazi)),
                     if ('${b['body']}'.isNotEmpty) Text('${b['body']}', style: const TextStyle(color: Renk.gri, fontSize: 13)),
                     const SizedBox(height: 4),
                     Text(neZaman(b['created_at']), style: const TextStyle(color: Renk.gri, fontSize: 12)),
@@ -120,7 +120,7 @@ class BildirimZili extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
         onPressed: onPressed,
         tooltip: M.bildirimler,
-        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-        icon: Badge(isLabelVisible: sayi > 0, backgroundColor: Renk.kirmizi, textColor: Colors.white, label: Text(sayi > 99 ? '99+' : '$sayi'), child: const Icon(Icons.notifications_outlined, size: 28, color: Renk.yazi)),
+        style: IconButton.styleFrom(minimumSize: const Size(46, 46), backgroundColor: Colors.white, shadowColor: const Color(0x33101828), elevation: 2),
+        icon: Badge(isLabelVisible: sayi > 0, backgroundColor: Renk.kirmizi, textColor: Colors.white, label: Text(sayi > 99 ? '99+' : '$sayi'), child: const Icon(Icons.notifications_none_rounded, size: 23, color: Renk.yazi)),
       );
 }

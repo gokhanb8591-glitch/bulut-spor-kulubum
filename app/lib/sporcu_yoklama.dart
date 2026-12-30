@@ -25,7 +25,7 @@ class _SporcuGecmisSayfasiState extends State<SporcuGecmisSayfasi> with Yukleyic
 
   Widget _sayi(dynamic n, String ad) => Expanded(
         child: Column(children: [
-          Text('${n ?? '-'}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+          Text('${n ?? '-'}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
           Text(ad, textAlign: TextAlign.center, style: const TextStyle(color: Renk.panelYazi, fontSize: 12)),
         ]),
       );
@@ -52,11 +52,11 @@ class _SporcuGecmisSayfasiState extends State<SporcuGecmisSayfasi> with Yukleyic
                 const SizedBox(width: 18),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${s['full_name']}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                    Text('${s['full_name']}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text('$toplam ${M.idmanSayisi} · $gelen ${M.katilim}', style: const TextStyle(color: Renk.panelYazi)),
                     if (veri['group_rate'] != null) Text(M.grupOrtalamasi(int.parse('${veri['group_rate']}')), style: const TextStyle(color: Renk.panelYazi)),
-                    if ((int.tryParse('${veri['streak']}') ?? 0) > 1) Text(M.seri(int.parse('${veri['streak']}')), style: TextStyle(color: Renk.vurgu, fontWeight: FontWeight.w800)),
+                    if ((int.tryParse('${veri['streak']}') ?? 0) > 1) Text(M.seri(int.parse('${veri['streak']}')), style: TextStyle(color: Renk.vurgu, fontWeight: FontWeight.w600)),
                   ]),
                 ),
               ]),
@@ -94,7 +94,7 @@ class _SporcuGecmisSayfasiState extends State<SporcuGecmisSayfasi> with Yukleyic
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${tarihGoster(r['training_date'])} · ${r['start_time']}', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)),
+                    Text('${tarihGoster(r['training_date'])} · ${r['start_time']}', style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi)),
                     Text([M.yoklamaDurumlari['${r['status']}'] ?? '${r['status']}', if (r['late_minutes'] != null) '${r['late_minutes']} dk', if ('${r['note'] ?? ''}'.isNotEmpty) '${r['note']}'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
                   ]),
                 ),

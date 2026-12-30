@@ -135,6 +135,41 @@ function demo_iban(): string { $mod = 0; foreach (str_split(str_repeat('0', 22) 
 function r_demo_fill(array $u, string $token): array {
     need_role($u, 'admin');
     if (q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() !== 'ornek') fail('Örnek veri yalnız örnek kulübe yüklenir.', 403);
-    demo_fill($token);
+    $brans = club_sport($u)['key'];
+    if ($brans === 'basketball' || q('SELECT 1 FROM club_matches WHERE club_id=?', [$u['club_id']])->fetchColumn()) { demo_fill($token); return ['ok' => true]; }
+    // Uydurma kayıtlar basketbola göre yazılır, sonra kulübün branşına uyarlanır.
+    q("UPDATE clubs SET sport='basketball' WHERE id=?", [$u['club_id']]);
+    try { demo_fill($token); } finally { q('UPDATE clubs SET sport=? WHERE id=?', [$brans, $u['club_id']]); }
+    tx(fn() => demo_sport($u, $brans));
     return ['ok' => true];
+}
+
+/** Örnek kulübün uydurma maç, mevki ve haberlerini seçilen branşa uyarlar. Yöneticinin kendi eklediği kayda dokunmaz. */
+function demo_sport(array $u, string $key): void {
+    $c = $u['club_id']; $s = SPORTS[$key]; $yer = 'Merkez ' . $s['venue_label'];
+    $eskiYer = array_values(array_unique(array_map(fn($x) => 'Merkez ' . $x['venue_label'], SPORTS)));
+    $soru = implode(',', array_fill(0, count($eskiYer), '?'));
+    q("UPDATE venues SET name=? WHERE club_id=? AND name IN ($soru)", [$yer, $c, ...$eskiYer]);
+    q("UPDATE club_matches SET place=? WHERE club_id=? AND place IN ($soru)", [$yer, $c, ...$eskiYer]);
+    if ($s['positions']) foreach (q('SELECT id FROM athletes WHERE club_id=? AND deleted_at IS NULL ORDER BY id', [$c])->fetchAll(PDO::FETCH_COLUMN) as $n => $id)
+        q('UPDATE athletes SET position=? WHERE club_id=? AND id=?', [$s['positions'][$n % count($s['positions'])], $c, $id]);
+    // Galibiyet, mağlubiyet ve kadrodaki beş sporcunun sayıları.
+    [$g, $m, $sayi] = match ($key) {
+        'football' => [[3, 1, ''], [1, 2, ''], [2, 1, 0, 0, 0]],
+        'volleyball' => [[3, 1, '25-20, 22-25, 25-18, 25-21'], [1, 3, ''], [16, 11, 8, 3, 2]],
+        'handball' => [[28, 24, '14-12'], [22, 25, ''], [9, 7, 5, 4, 3]],
+        default => [[58, 51, '14-12, 16-10, 13-15, 15-14'], [40, 44, ''], [16, 11, 8, 3, 2]],
+    };
+    $adlar = $s['team'] ? ['Mavi Yıldız SK' => 'Lig maçı', 'Kuzey Gençlik' => 'Hazırlık maçı', 'Güneş Spor' => 'Şenlik', 'Çınar SK' => 'Lig maçı', 'Deniz Yıldızı' => 'Lig maçı']
+        : ['Mavi Yıldız SK' => 'İl Şampiyonası', 'Kuzey Gençlik' => 'Hazırlık ' . mb_strtolower($s['event_label'] === 'Yarış' ? 'Yarışı' : 'Müsabakası'), 'Güneş Spor' => 'Yıldızlar Şenliği', 'Çınar SK' => 'Kış Kupası', 'Deniz Yıldızı' => 'Bölge Seçmeleri'];
+    foreach ($adlar as $rakip => $ad) q('UPDATE club_matches SET title=? WHERE club_id=? AND opponent=?', [$ad, $c, $rakip]);
+    foreach (['Çınar SK' => [$g, '2 altın, 1 gümüş'], 'Deniz Yıldızı' => [$m, '1 bronz']] as $rakip => [$skor, $derece]) {
+        q("UPDATE club_matches SET our_score=?,their_score=?,score_detail=?,result_note=? WHERE club_id=? AND opponent=? AND status='played'",
+          [...($s['team'] ? $skor : [null, null, '']), $s['team'] ? '' : $derece, $c, $rakip]);
+        foreach (q("SELECT s.match_id,s.athlete_id FROM match_squad s JOIN club_matches x ON x.club_id=s.club_id AND x.id=s.match_id WHERE s.club_id=? AND x.opponent=? AND x.status='played' ORDER BY s.athlete_id", [$c, $rakip])->fetchAll() as $i => $k)
+            q('UPDATE match_squad SET points=? WHERE club_id=? AND match_id=? AND athlete_id=?', [$s['team'] && $rakip === 'Çınar SK' ? ($sayi[$i] ?? 0) : null, $c, $k['match_id'], $k['athlete_id']]);
+    }
+    $haber = $s['team'] ? ['U14 takımımız haftayı galibiyetle kapattı', "Çınar SK karşısında $g[0]-$g[1] kazanan takımımızı kutluyoruz. Emeği geçen sporcularımıza ve hocalarımıza teşekkürler."]
+        : ['U14 sporcularımız üç madalyayla döndü', 'Kış Kupası\'nda iki altın ve bir gümüş madalya kazanan sporcularımızı kutluyoruz. Emeği geçen hocalarımıza teşekkürler.'];
+    q("UPDATE news SET title=?,body=? WHERE club_id=? AND title IN ('U14 takımımız haftayı galibiyetle kapattı','U14 sporcularımız üç madalyayla döndü')", [...$haber, $c]);
 }

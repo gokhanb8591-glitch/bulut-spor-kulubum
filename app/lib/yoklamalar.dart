@@ -38,77 +38,33 @@ class _YoklamalarSayfasiState extends State<YoklamalarSayfasi> with Yukleyici {
   }
 
   static (String, Color, IconData) _gorunum(String d) => switch (d) {
-        'done' => (M.alindi, Renk.yesil, Icons.check_circle),
-        'started' => (M.yarimKaldi, const Color(0xFFB87100), Icons.pending),
-        'planned' => (M.bitmedi, Renk.gri, Icons.schedule),
-        'cancelled' => (M.iptal, Renk.gri, Icons.event_busy),
-        _ => (M.alinmadi, Renk.kirmizi, Icons.cancel),
+        'done' => (M.alindi, Renk.yesil, Icons.check_circle_rounded),
+        'started' => (M.yarimKaldi, const Color(0xFFB87100), Icons.pending_rounded),
+        'planned' => (M.bitmedi, Renk.gri, Icons.schedule_rounded),
+        'cancelled' => (M.iptal, Renk.gri, Icons.event_busy_rounded),
+        _ => (M.alinmadi, Renk.kirmizi, Icons.cancel_rounded),
       };
-
-  Widget _sekme(String anahtar, int sayi, String ad, IconData simge, Color renk) {
-    final secili = _suzgec == anahtar;
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Material(
-          color: secili ? renk : Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: renk, width: 1.6)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => setState(() => _suzgec = anahtar),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
-              child: Column(children: [
-                Text('$sayi', style: TextStyle(color: secili ? Colors.white : renk, fontSize: 27, height: 1.1, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 2),
-                FittedBox(
-                  child: Row(children: [
-                    Icon(simge, size: 16, color: secili ? Colors.white : renk),
-                    const SizedBox(width: 4),
-                    Text(ad, style: TextStyle(color: secili ? Colors.white : Renk.yazi, fontWeight: FontWeight.w800)),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _satir(Json t) {
     final (ad, renk, simge) = _gorunum(yoklamaDurumu(t));
     final toplam = int.tryParse('${t['marked_count']}') ?? 0;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: renk.withValues(alpha: 0.28))),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: '${t['status']}' == 'cancelled' ? null : () => git(YoklamaSayfasi(api: widget.api, idmanId: '${t['id']}', yonetici: widget.yonetici)),
-          child: IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Container(width: 7, color: renk),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(13, 12, 8, 12),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${t['group_name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Renk.yazi)),
-                    Text(['${t['start_time']}', if (t['venue_name'] != null) '${t['venue_name']}'].join(' · '), style: const TextStyle(color: Renk.gri, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    Row(children: [
-                      Icon(simge, size: 18, color: renk),
-                      const SizedBox(width: 6),
-                      Expanded(child: Text(toplam > 0 && t['came_count'] != null ? '$ad · ${M.sporcudanGeldi(toplam, int.parse('${t['came_count']}'))}' : ad, style: TextStyle(color: renk, fontWeight: FontWeight.w800, fontSize: 13.5))),
-                    ]),
-                  ]),
-                ),
-              ),
-              if ('${t['status']}' != 'cancelled') const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.chevron_right, color: Renk.gri)),
+    final iptal = '${t['status']}' == 'cancelled';
+    return InkWell(
+      onTap: iptal ? null : () => git(YoklamaSayfasi(api: widget.api, idmanId: '${t['id']}', yonetici: widget.yonetici)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(children: [
+          SimgeRozeti(simge, renk: renk),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${t['group_name']}', style: const TextStyle(fontSize: 14.5, letterSpacing: -0.2, fontWeight: FontWeight.w600, color: Renk.yazi)),
+              Text(['${t['start_time']}', if (t['venue_name'] != null) '${t['venue_name']}'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 12.5, height: 1.4)),
+              Text(toplam > 0 && t['came_count'] != null ? '$ad · ${M.sporcudanGeldi(toplam, int.parse('${t['came_count']}'))}' : ad, style: TextStyle(color: renk, fontWeight: FontWeight.w500, fontSize: 12.5, height: 1.4)),
             ]),
           ),
-        ),
+          if (!iptal) const Icon(Icons.chevron_right_rounded, color: Color(0xFFB4BBC7), size: 22),
+        ]),
       ),
     );
   }
@@ -128,18 +84,19 @@ class _YoklamalarSayfasiState extends State<YoklamalarSayfasi> with Yukleyici {
       yenile: yukle,
       cocuklar: [
         if (veri.isNotEmpty) ...[
-          Row(children: [
-            _sekme('missing', eksik.length, M.alinmadi, Icons.cancel, eksik.isEmpty ? Renk.yesil : Renk.kirmizi),
-            _sekme('done', alinan.length, M.alindi, Icons.check_circle, Renk.yesil),
-            _sekme('', hepsi.length, M.hepsi, Icons.list_alt, Renk.ana),
-          ]),
+          Sekmeler(
+            adlar: ['${M.alinmadi} (${eksik.length})', '${M.alindi} (${alinan.length})', '${M.hepsi} (${hepsi.length})'],
+            secili: const ['missing', 'done', ''].indexOf(_suzgec),
+            sec: (i) => setState(() => _suzgec = const ['missing', 'done', ''][i]),
+          ),
           const SizedBox(height: 10),
           Text('${M.bugun} ve son $_gun gün', textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri, fontWeight: FontWeight.w600, fontSize: 13)),
-          if (liste.isEmpty) BosDurum(simge: _suzgec == 'missing' && hepsi.isNotEmpty ? Icons.verified : Icons.event_busy, metin: _suzgec == 'missing' && hepsi.isNotEmpty ? M.hepsiAlinmis : M.kayitYok),
-          for (final (i, t) in liste.indexed) ...[
-            if (i == 0 || liste[i - 1]['training_date'] != t['training_date']) Baslik(gunTarih(t['training_date'])),
-            _satir(t),
+          if (liste.isEmpty) BosDurum(simge: _suzgec == 'missing' && hepsi.isNotEmpty ? Icons.verified_rounded : Icons.event_busy_rounded, metin: _suzgec == 'missing' && hepsi.isNotEmpty ? M.hepsiAlinmis : M.kayitYok),
+          for (final gun in {for (final t in liste) '${t['training_date']}'}) ...[
+            Baslik(gunTarih(gun)),
+            ListeKarti(satirlar: [for (final t in liste) if ('${t['training_date']}' == gun) _satir(t)]),
           ],
+          const SizedBox(height: 20),
           if (_gun < 90)
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50)),
@@ -149,7 +106,7 @@ class _YoklamalarSayfasiState extends State<YoklamalarSayfasi> with Yukleyici {
                       _gun = _gun < 30 ? 30 : 90;
                       yukle();
                     },
-              icon: const Icon(Icons.history),
+              icon: const Icon(Icons.history_rounded),
               label: const Text(M.dahaEskiIdman),
             ),
         ],

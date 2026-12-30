@@ -32,7 +32,6 @@ class _CocukKartiState extends State<CocukKarti> {
   }
 
   Widget _baslik(Json c) {
-    final foto = '${c['photo_v'] ?? ''}'.isNotEmpty;
     return Semantics(
       button: true,
       expanded: _acik,
@@ -45,28 +44,24 @@ class _CocukKartiState extends State<CocukKarti> {
             padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
             child: Row(children: [
               Container(
-                width: 78,
-                height: 78,
+                width: 64,
+                height: 64,
                 clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white, width: 3), boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 4))]),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white, width: 2), boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 4))]),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(19),
-                  child: foto ? SporcuGorseli(api: widget.api, sporcu: c) : CustomPaint(painter: FormaFiguru(forma: '${c['jersey_no'] ?? ''}', ana: Renk.ana, ust: Renk.ust)),
+                  borderRadius: BorderRadius.circular(18),
+                  child: SporcuGorseli(api: widget.api, sporcu: c),
                 ),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${c['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 22, height: 1.12, fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 7),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                    decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x55FFFFFF))),
-                    child: Text(['${c['group_name']}', if ('${c['position'] ?? ''}'.isNotEmpty) '${c['position']}'].join(' · '), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-                  ),
+                  Text('${c['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, letterSpacing: -0.4, height: 1.15, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(['${c['group_name']}', if ('${c['position'] ?? ''}'.isNotEmpty) '${c['position']}'].join(' · '), style: const TextStyle(color: Renk.panelYazi, fontSize: 13, fontWeight: FontWeight.w500)),
                 ]),
               ),
-              AnimatedRotation(turns: _acik ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: const Icon(Icons.expand_more, color: Colors.white, size: 32)),
+              AnimatedRotation(turns: _acik ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: const Icon(Icons.expand_more_rounded, color: Colors.white, size: 26)),
             ]),
           ),
         ),
@@ -78,16 +73,16 @@ class _CocukKartiState extends State<CocukKarti> {
     final hocalar = c['coaches'] is List ? (c['coaches'] as List).join(', ') : '';
     return KartBolumu(
       baslik: M.siradakiIdman,
-      simge: Icons.event_available,
+      simge: Icons.event_available_rounded,
       children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           TakvimYapragi(tarih: '${t['training_date']}'),
           const SizedBox(width: 13),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${gunTarih(t['training_date'])} · ${t['start_time']}', style: const TextStyle(fontSize: 17, height: 1.2, fontWeight: FontWeight.w900, color: Renk.yazi)),
-              if (hocalar.isNotEmpty) BilgiSatiri(Icons.sports, '${M.hoca}: $hocalar'),
-              if (t['duration_minutes'] != null) BilgiSatiri(Icons.schedule, '${t['duration_minutes']} dk'),
+              Text('${gunTarih(t['training_date'])} · ${t['start_time']}', style: const TextStyle(fontSize: 15, letterSpacing: -0.2, height: 1.3, fontWeight: FontWeight.w600, color: Renk.yazi)),
+              if (hocalar.isNotEmpty) BilgiSatiri(Icons.sports_rounded, '${M.hoca}: $hocalar'),
+              if (t['duration_minutes'] != null) BilgiSatiri(Icons.schedule_rounded, '${t['duration_minutes']} dk'),
             ]),
           ),
         ]),
@@ -110,12 +105,12 @@ class _CocukKartiState extends State<CocukKarti> {
           const SizedBox(width: 13),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(rakip.isEmpty ? '${m['title']}' : rakip, style: const TextStyle(fontSize: 17, height: 1.2, fontWeight: FontWeight.w900, color: Renk.yazi)),
-              BilgiSatiri(Icons.schedule, '${gunTarih(m['match_date'])} · ${m['start_time']}'),
-              if (kadroda) const BilgiSatiri(Icons.check_circle, M.kadrodaKisa, renk: Renk.yesil),
+              Text(rakip.isEmpty ? '${m['title']}' : rakip, style: const TextStyle(fontSize: 15, letterSpacing: -0.2, height: 1.3, fontWeight: FontWeight.w600, color: Renk.yazi)),
+              BilgiSatiri(Icons.schedule_rounded, '${gunTarih(m['match_date'])} · ${m['start_time']}'),
+              if (kadroda) const BilgiSatiri(Icons.check_circle_rounded, M.kadrodaKisa, renk: Renk.yesil),
             ]),
           ),
-          const Icon(Icons.chevron_right, color: Renk.gri),
+          const Icon(Icons.chevron_right_rounded, color: Renk.gri),
         ]),
         if ('${m['place'] ?? ''}'.isNotEmpty) SahaSatiri(ad: '${m['place']}', adres: ''),
       ],
@@ -131,14 +126,14 @@ class _CocukKartiState extends State<CocukKarti> {
       onTap: () => _git(SporcuGecmisSayfasi(api: widget.api, sporcu: c)),
       children: [
         Row(children: [
-          Icon(Icons.fact_check, size: 20, color: Renk.ana),
+          Icon(Icons.fact_check_rounded, size: 20, color: Renk.ana),
           const SizedBox(width: 8),
-          Expanded(child: Text(toplam == 0 ? M.buAyYoklamaYok : M.buAyKatildi(toplam, gelen), style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi, height: 1.25))),
-          const Icon(Icons.chevron_right, color: Renk.gri),
+          Expanded(child: Text(toplam == 0 ? M.buAyYoklamaYok : M.buAyKatildi(toplam, gelen), style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi, height: 1.25))),
+          const Icon(Icons.chevron_right_rounded, color: Renk.gri),
         ]),
         if (toplam > 0) ...[
           const SizedBox(height: 10),
-          ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: gelen / toplam, minHeight: 10, color: katilimRengi((100 * gelen / toplam).round()), backgroundColor: Renk.griZemin)),
+          ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: gelen / toplam, minHeight: 6, color: katilimRengi((100 * gelen / toplam).round()), backgroundColor: Renk.griZemin)),
         ],
         if (son.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -168,10 +163,10 @@ class _CocukKartiState extends State<CocukKarti> {
               constraints: const BoxConstraints(minHeight: 52),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(children: [
-                Icon(borc > 0 ? Icons.account_balance_wallet : Icons.check_circle, color: renk, size: 22),
+                Icon(borc > 0 ? Icons.account_balance_wallet_rounded : Icons.check_circle_rounded, color: renk, size: 22),
                 const SizedBox(width: 10),
-                Expanded(child: Text(borc > 0 ? '${geciken > 0 ? M.gecikenAidat : M.odenecekAidat}: ${widget.api.para(geciken > 0 ? geciken : borc)}' : M.aidatBorcuYok, style: TextStyle(fontWeight: FontWeight.w800, color: renk))),
-                if (!ode) Icon(Icons.chevron_right, color: renk),
+                Expanded(child: Text(borc > 0 ? '${geciken > 0 ? M.gecikenAidat : M.odenecekAidat}: ${widget.api.para(geciken > 0 ? geciken : borc)}' : M.aidatBorcuYok, style: TextStyle(fontWeight: FontWeight.w600, color: renk))),
+                if (!ode) Icon(Icons.chevron_right_rounded, color: renk),
               ]),
             ),
           ),
@@ -189,7 +184,7 @@ class _CocukKartiState extends State<CocukKarti> {
           style: TextButton.styleFrom(foregroundColor: Renk.ana, minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 4)),
           onPressed: () => _git(sayfa),
           icon: Icon(simge, size: 20),
-          label: FittedBox(fit: BoxFit.scaleDown, child: Text(ad, style: const TextStyle(fontWeight: FontWeight.w800))),
+          label: FittedBox(fit: BoxFit.scaleDown, child: Text(ad, style: const TextStyle(fontWeight: FontWeight.w600))),
         ),
       );
 
@@ -201,10 +196,10 @@ class _CocukKartiState extends State<CocukKarti> {
     final mac = jsonHarita(c['next_match']);
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(26), boxShadow: [BoxShadow(color: Renk.ana.withValues(alpha: 0.22), blurRadius: 22, offset: const Offset(0, 10))]),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), boxShadow: Kart.golge),
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _baslik(c),
@@ -214,18 +209,18 @@ class _CocukKartiState extends State<CocukKarti> {
             child: !_acik
                 ? const SizedBox(width: double.infinity)
                 : Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                    padding: const EdgeInsets.only(bottom: 6),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      if (!aktif) const KartBolumu(children: [BilgiSatiri(Icons.info, M.pasifNot, renk: Renk.kirmizi)]),
+                      if (!aktif) const KartBolumu(children: [BilgiSatiri(Icons.info_rounded, M.pasifNot, renk: Renk.kirmizi)]),
                       if (idman.isNotEmpty) _idman(c, idman),
-                      if (aktif && idman.isEmpty && c.containsKey('next_training')) const KartBolumu(children: [BilgiSatiri(Icons.event_busy, M.idmanPlanlanmadi)]),
+                      if (aktif && idman.isEmpty && c.containsKey('next_training')) const KartBolumu(children: [BilgiSatiri(Icons.event_busy_rounded, M.idmanPlanlanmadi)]),
                       if (mac.isNotEmpty) _mac(mac),
                       if (c['month'] != null) _devam(c),
-                      _aidat(c),
+                      Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 0), child: _aidat(c)),
                       const SizedBox(height: 4),
                       Row(children: [
-                        if (aktif) _baglanti(Icons.date_range, M.digerIdmanlar, CocukIdmanlariSayfasi(api: widget.api, cocuk: c)),
-                        _baglanti(Icons.badge, M.tumBilgiler, SporcuDetaySayfasi(api: widget.api, sporcu: c, yonetici: false, fotoYukleyebilir: false)),
+                        if (aktif) _baglanti(Icons.date_range_rounded, M.digerIdmanlar, CocukIdmanlariSayfasi(api: widget.api, cocuk: c)),
+                        _baglanti(Icons.badge_rounded, M.tumBilgiler, SporcuDetaySayfasi(api: widget.api, sporcu: c, yonetici: false, fotoYukleyebilir: false)),
                       ]),
                     ]),
                   ),
@@ -236,40 +231,27 @@ class _CocukKartiState extends State<CocukKarti> {
   }
 }
 
-/// Kartın içindeki açık zeminli bölüm.
+/// Kartın içindeki bölüm; altında ince bir çizgi vardır.
 class KartBolumu extends StatelessWidget {
-  const KartBolumu({super.key, this.baslik, this.simge = Icons.event_available, this.onTap, required this.children});
+  const KartBolumu({super.key, this.baslik, this.simge = Icons.event_available_rounded, this.onTap, required this.children});
   final String? baslik;
   final IconData simge;
   final VoidCallback? onTap;
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Material(
-          color: Color.lerp(Renk.ana, Colors.white, 0.955),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Color.lerp(Renk.ana, Colors.white, 0.85)!)),
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (baslik != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(children: [
-                      Icon(simge, size: 18, color: Renk.ana),
-                      const SizedBox(width: 7),
-                      Expanded(child: Text(baslik!, style: TextStyle(fontSize: 14, color: Renk.ana, fontWeight: FontWeight.w800))),
-                    ]),
-                  ),
-                ...children,
-              ]),
-            ),
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (baslik != null) Padding(padding: const EdgeInsets.only(bottom: 11), child: Text(baslik!, style: const TextStyle(fontSize: 12.5, color: Renk.gri, fontWeight: FontWeight.w500))),
+              ...children,
+            ]),
           ),
         ),
-      );
+        const Divider(height: 1),
+      ]);
 }
 
 /// Saha adı ve yol tarifi düğmesi.
@@ -279,24 +261,24 @@ class SahaSatiri extends StatelessWidget {
   final String adres;
   @override
   Widget build(BuildContext context) {
-    if (ad.isEmpty && adres.isEmpty) return const Padding(padding: EdgeInsets.only(top: 6), child: BilgiSatiri(Icons.place, M.sahaYok));
+    if (ad.isEmpty && adres.isEmpty) return const Padding(padding: EdgeInsets.only(top: 6), child: BilgiSatiri(Icons.place_rounded, M.sahaYok));
     final adresYazi = adres.isEmpty || adres.startsWith('https://') || RegExp(r'^[-\d., ]+$').hasMatch(adres) ? '' : adres;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(children: [
-        Icon(Icons.place, size: 18, color: Renk.ana),
+        Icon(Icons.place_rounded, size: 18, color: Renk.ana),
         const SizedBox(width: 7),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(ad.isEmpty ? adresYazi : ad, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w700)),
+            Text(ad.isEmpty ? adresYazi : ad, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w600)),
             if (ad.isNotEmpty && adresYazi.isNotEmpty) Text(adresYazi, style: const TextStyle(color: Renk.gri, fontSize: 12.5)),
           ]),
         ),
         TextButton.icon(
           style: TextButton.styleFrom(foregroundColor: Renk.ana, minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 6)),
           onPressed: () => yolTarifiAc(context, ad, adres),
-          icon: const Icon(Icons.directions, size: 20),
-          label: const Text(M.yolTarifi, style: TextStyle(fontWeight: FontWeight.w800)),
+          icon: const Icon(Icons.directions_rounded, size: 20),
+          label: const Text(M.yolTarifi, style: TextStyle(fontWeight: FontWeight.w600)),
         ),
       ]),
     );
@@ -345,14 +327,14 @@ class _YanitDugmeleriState extends State<YanitDugmeleri> {
           style: OutlinedButton.styleFrom(
             backgroundColor: secili ? renk : Colors.white,
             foregroundColor: secili ? Colors.white : renk,
-            side: BorderSide(color: renk, width: 1.5),
-            minimumSize: const Size(64, 50),
+            side: BorderSide(color: secili ? renk : Renk.cizgi, width: 1.2),
+            minimumSize: const Size(64, 46),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
           onPressed: _mesgul ? null : () => _gonder(yanit),
           icon: Icon(simge, size: 20),
-          label: FittedBox(fit: BoxFit.scaleDown, child: Text(ad, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+          label: FittedBox(fit: BoxFit.scaleDown, child: Text(ad, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
         ),
       ),
     );
@@ -367,11 +349,11 @@ class _YanitDugmeleriState extends State<YanitDugmeleri> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 10),
       if (jsonEvet(t['can_reply']))
-        Row(children: [_dugme('yes', M.katilacak, Icons.check, Renk.yesil), const SizedBox(width: 10), _dugme('no', M.katilamayacak, Icons.close, Renk.kirmizi)])
+        Row(children: [_dugme('yes', M.katilacak, Icons.check_rounded, Renk.yesil), const SizedBox(width: 10), _dugme('no', M.katilamayacak, Icons.close_rounded, Renk.kirmizi)])
       else
         const Text(M.yanitKapandi, style: TextStyle(color: Renk.gri, fontSize: 13)),
-      if (yazi == null && jsonEvet(t['can_reply'])) const Padding(padding: EdgeInsets.only(top: 9), child: Text(M.yanitBekliyor, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.koyuTuruncu))),
-      if (yazi != null) Padding(padding: const EdgeInsets.only(top: 9), child: Text(yazi, style: TextStyle(fontWeight: FontWeight.w800, color: yanit == 'yes' ? Renk.yesil : Renk.kirmizi))),
+      if (yazi == null && jsonEvet(t['can_reply'])) const Padding(padding: EdgeInsets.only(top: 9), child: Text(M.yanitBekliyor, style: TextStyle(fontWeight: FontWeight.w600, color: Renk.koyuTuruncu))),
+      if (yazi != null) Padding(padding: const EdgeInsets.only(top: 9), child: Text(yazi, style: TextStyle(fontWeight: FontWeight.w600, color: yanit == 'yes' ? Renk.yesil : Renk.kirmizi))),
     ]);
   }
 }
@@ -387,10 +369,10 @@ Future<String?> mazeretSor(BuildContext context, String ilk) async {
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 12),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 4), child: Text(M.mazeretBaslik, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Renk.yazi))),
+          const Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 4), child: Text(M.mazeretBaslik, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Renk.yazi))),
           const Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(M.mazeretAciklama, style: TextStyle(color: Renk.gri))),
-          for (final m in M.mazeretler) ListTile(title: Text(m, style: const TextStyle(fontWeight: FontWeight.w600)), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.pop(c, m)),
-          ListTile(leading: Icon(Icons.edit, color: Renk.ana), title: Text(M.mazeretYaz, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.ana)), onTap: () => Navigator.pop(c, '')),
+          for (final m in M.mazeretler) ListTile(title: Text(m, style: const TextStyle(fontWeight: FontWeight.w600)), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Navigator.pop(c, m)),
+          ListTile(leading: Icon(Icons.edit_rounded, color: Renk.ana), title: Text(M.mazeretYaz, style: TextStyle(fontWeight: FontWeight.w600, color: Renk.ana)), onTap: () => Navigator.pop(c, '')),
         ]),
       ),
     ),
@@ -446,13 +428,13 @@ class _CocukIdmanlariSayfasiState extends State<CocukIdmanlariSayfasi> with Yukl
       hata: hata,
       yenile: yukle,
       ustEk: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${widget.cocuk['full_name']} · ${widget.cocuk['group_name']}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+        Text('${widget.cocuk['full_name']} · ${widget.cocuk['group_name']}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
         if (hocalar.isNotEmpty) Text('${M.hoca}: $hocalar', style: const TextStyle(color: Renk.panelYazi)),
       ]),
       cocuklar: [
-        if (!mesgul && hata == null && satirlar.isEmpty) const BosDurum(simge: Icons.event_available, metin: M.idmanPlanlanmadi),
+        if (!mesgul && hata == null && satirlar.isEmpty) const BosDurum(simge: Icons.event_available_rounded, metin: M.idmanPlanlanmadi),
         if (satirlar.isNotEmpty) ...[
-          FilledButton.icon(onPressed: mesgul ? null : _aralik, icon: const Icon(Icons.date_range), label: const Text(M.aralikYanit)),
+          FilledButton.icon(onPressed: mesgul ? null : _aralik, icon: const Icon(Icons.date_range_rounded), label: const Text(M.aralikYanit)),
           const SizedBox(height: 8),
           const Text(M.yanitNot, textAlign: TextAlign.center, style: TextStyle(color: Renk.gri, fontSize: 13)),
           const SizedBox(height: 14),
@@ -467,7 +449,7 @@ class _CocukIdmanlariSayfasiState extends State<CocukIdmanlariSayfasi> with Yukl
                   const SizedBox(width: 13),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(gunTarih(t['training_date']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Renk.yazi)),
+                      Text(gunTarih(t['training_date']), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Renk.yazi)),
                       Text('${t['start_time']} · ${t['duration_minutes']} dk', style: const TextStyle(color: Renk.gri, fontWeight: FontWeight.w600)),
                     ]),
                   ),
@@ -502,8 +484,8 @@ Future<void> odemeBilgisiAc(BuildContext context, Api api, String cocukAdi, num 
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(cocukAdi, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Renk.yazi)),
-          Text('${M.odenecekAidat}: ${api.para(borc)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Renk.kirmizi)),
+          Text(cocukAdi, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Renk.yazi)),
+          Text('${M.odenecekAidat}: ${api.para(borc)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Renk.kirmizi)),
           if (iban.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(
@@ -512,7 +494,7 @@ Future<void> odemeBilgisiAc(BuildContext context, Api api, String cocukAdi, num 
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text(M.iban, style: TextStyle(color: Renk.gri, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
-                SelectableText(ibanGoster(iban), style: const TextStyle(fontSize: 18, height: 1.35, fontWeight: FontWeight.w900, color: Renk.yazi)),
+                SelectableText(ibanGoster(iban), style: const TextStyle(fontSize: 18, height: 1.35, fontWeight: FontWeight.w700, color: Renk.yazi)),
                 if ('${k['iban_name'] ?? ''}'.isNotEmpty) Text('${M.alici}: ${k['iban_name']}', style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w600)),
               ]),
             ),
@@ -527,7 +509,7 @@ Future<void> odemeBilgisiAc(BuildContext context, Api api, String cocukAdi, num 
                 Navigator.pop(c);
                 if (context.mounted) bilgiGoster(context, M.ibanKopyalandi);
               },
-              icon: const Icon(Icons.copy),
+              icon: const Icon(Icons.copy_rounded),
               label: const Text(M.ibanKopyala),
             ),
           if (telefon.isNotEmpty) ...[
@@ -535,7 +517,7 @@ Future<void> odemeBilgisiAc(BuildContext context, Api api, String cocukAdi, num 
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: const Color(0xFF128C4B)),
               onPressed: () => whatsappAc(c, telefon, metin: M.odemeMesaji(cocukAdi)),
-              icon: const Icon(Icons.chat),
+              icon: const Icon(Icons.chat_rounded),
               label: const Text(M.kulubeYaz),
             ),
           ],

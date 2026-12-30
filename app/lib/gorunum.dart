@@ -76,7 +76,7 @@ class _GorunumSayfasiState extends State<GorunumSayfasi> {
 
   bool _ayni(List<String> renkler) => renkler.isNotEmpty && '${_kulup['color_primary']}'.toUpperCase() == renkler.first.toUpperCase() && (renkler.length < 2 || '${_kulup['color_secondary']}'.toUpperCase() == renkler[1].toUpperCase());
 
-  Widget _secenek(String ad, String alt, List<String> renkler, bool secili, VoidCallback? sec, {IconData simge = Icons.palette}) {
+  Widget _secenek(String ad, String alt, List<String> renkler, bool secili, VoidCallback? sec, {IconData simge = Icons.palette_rounded}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Kart(
@@ -101,11 +101,11 @@ class _GorunumSayfasiState extends State<GorunumSayfasi> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(ad, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Renk.yazi)),
+              Text(ad, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Renk.yazi)),
               Text(alt, style: const TextStyle(color: Renk.gri, fontSize: 13, fontWeight: FontWeight.w600)),
             ]),
           ),
-          Icon(secili ? Icons.check_circle : Icons.chevron_right, color: Renk.ana),
+          Icon(secili ? Icons.check_circle_rounded : Icons.chevron_right_rounded, color: Renk.ana),
         ]),
       ),
     );
@@ -134,12 +134,12 @@ class _GorunumSayfasiState extends State<GorunumSayfasi> {
               const SizedBox(height: 14),
               const Text(M.logoAciklama, textAlign: TextAlign.center, style: TextStyle(color: Renk.gri, height: 1.4, fontWeight: FontWeight.w600)),
               const SizedBox(height: 14),
-              FilledButton.icon(onPressed: _mesgul ? null : _logoSec, icon: const Icon(Icons.add_photo_alternate), label: Text(logolu ? M.logoDegistir : M.logoYukle)),
+              FilledButton.icon(onPressed: _mesgul ? null : _logoSec, icon: const Icon(Icons.add_photo_alternate_rounded), label: Text(logolu ? M.logoDegistir : M.logoYukle)),
               if (logolu) TextButton(onPressed: _mesgul ? null : _logoKaldir, child: const Text(M.logoKaldir)),
             ]),
           ),
           const Baslik(M.renkSecimi),
-          _secenek(M.logoRengi, logolu ? M.logoRengiAlt : M.logoRengiOnce, logo, logoda, logolu ? () => _tema('logo') : _logoSec, simge: Icons.shield),
+          _secenek(M.logoRengi, logolu ? M.logoRengiAlt : M.logoRengiOnce, logo, logoda, logolu ? () => _tema('logo') : _logoSec, simge: Icons.shield_rounded),
           _secenek(M.orijinalRenk, M.orijinalAlt, const ['#167BB2'], orijinalde, () => _tema('original')),
           if (brans.length > 1) _secenek(M.bransRengi, api.bransMetni('label', ''), brans, bransta, () => _tema('sport')),
           _secenek(M.kendimSecerim, M.kendimAlt, const [], !logoda && !orijinalde && !bransta, _kendim),
@@ -151,9 +151,9 @@ class _GorunumSayfasiState extends State<GorunumSayfasi> {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${_kulup['name'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 19, height: 1.15, fontWeight: FontWeight.w900)),
+                  Text('${_kulup['name'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 19, height: 1.15, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(api.bransMetni('label', ''), style: TextStyle(color: Renk.vurgu, fontWeight: FontWeight.w800)),
+                  Text(api.bransMetni('label', ''), style: TextStyle(color: Renk.vurgu, fontWeight: FontWeight.w600)),
                 ]),
               ),
             ]),

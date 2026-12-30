@@ -70,13 +70,15 @@ final class Msg {
 
 function auth_user(?string $token): array {
     if (!$token || !preg_match('/^[a-f0-9]{64}$/', $token)) fail('Oturum açmanız gerekiyor.', 401);
-    $u = q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone FROM auth_tokens t
+    $u = q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone,t.viewed_by FROM auth_tokens t
             JOIN users u ON u.id=t.user_id AND u.club_id=t.club_id
             JOIN clubs c ON c.id=u.club_id
-            WHERE t.token_hash=? AND t.expires_at>? AND u.is_active=1 AND c.is_active=1',
-           [hash('sha256', $token), now()])->fetch();
+            WHERE t.token_hash=? AND t.expires_at>? AND u.is_active=1 AND c.is_active=1
+              AND (t.viewed_by IS NULL OR EXISTS (SELECT 1 FROM users y WHERE y.id=t.viewed_by AND y.club_id=t.club_id AND y.role=? AND y.is_active=1))',
+           [hash('sha256', $token), now(), 'admin'])->fetch();
     if (!$u) fail('Oturum süresi doldu. Yeniden giriş yapın.', 401);
     $u['id'] = (int)$u['id']; $u['club_id'] = (int)$u['club_id'];
+    $u['preview'] = $u['viewed_by'] !== null; unset($u['viewed_by']);
     return $u;
 }
 function need_role(array $u, string ...$roles): void { if (!in_array($u['role'], $roles, true)) fail(Msg::FORBIDDEN, 403); }

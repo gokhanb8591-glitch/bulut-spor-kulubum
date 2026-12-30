@@ -46,6 +46,25 @@ class M {
   static const kulupAyarlari = 'Kulüp Ayarları';
   static const cocuklarim = 'Çocuklarım';
   // Yeni görünüm
+  static const brans = 'Branş';
+  static const kulubunuz = 'Kulübünüz';
+  static const girisAlt = 'Kulübünüzün hesabıyla giriş yapın';
+  static const bransSec = 'Branşınızı seçin';
+  static const bransAciklama = 'Uygulama seçtiğiniz branşa göre düzenlenir: saha çizimi, renkler, mevkiler ve terimler değişir. İstediğiniz zaman Daha sayfasından değiştirebilirsiniz.';
+  static String bransKullan(String ad) => '$ad ile devam et';
+  static String bransSecildi(String ad) => 'Branş $ad olarak değişti.';
+  static const veliGozuyle = 'Veli gözüyle gör';
+  static const hocaGozuyle = 'Hoca gözüyle gör';
+  static const digerEkranlar = 'Diğer ekranlar';
+  static const veliEkrani = 'Veli ekranı';
+  static const hocaEkrani = 'Hoca ekranı';
+  static const hangiVeli = 'Hangi velinin ekranı?';
+  static const hangiHoca = 'Hangi hocanın ekranı?';
+  static const onizlemeAciklama = 'Uygulamayı seçtiğiniz kişinin gördüğü gibi açar. Yalnız bakarsınız, hiçbir şey değişmez.';
+  static const veliYok = 'Önce bir sporcuya veli adı ve telefonu ekleyin.';
+  static const hocaYok = 'Önce Üyeler sayfasından bir hoca ekleyin.';
+  static const yoneticiyeDon = 'Yöneticiye dön';
+  static String onizlemede(String ad) => '$ad olarak bakıyorsunuz';
   static const anaSayfa = 'Ana sayfa';
   static const yoklamaKisa = 'Yoklama';
   static const kadro = 'Kadro';

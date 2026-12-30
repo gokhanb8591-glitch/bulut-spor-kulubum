@@ -51,13 +51,13 @@ class _IstatistikSayfasiState extends State<IstatistikSayfasi> with Yukleyici {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi)),
+              Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi)),
               Text(alt ?? '${s['group_name']}', style: const TextStyle(color: Renk.gri, fontSize: 12)),
             ]),
           ),
           Container(width: 10, height: 10, decoration: BoxDecoration(color: renk, shape: BoxShape.circle)),
           const SizedBox(width: 8),
-          Text(deger, style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)),
+          Text(deger, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi)),
         ]),
         ),
       );
@@ -71,7 +71,7 @@ class _IstatistikSayfasiState extends State<IstatistikSayfasi> with Yukleyici {
 
   Widget _sayi(dynamic n, String ad) => Expanded(
         child: Column(children: [
-          Text('${n ?? 0}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+          Text('${n ?? 0}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
           Text(ad, textAlign: TextAlign.center, style: const TextStyle(color: Renk.panelYazi, fontSize: 12)),
         ]),
       );
@@ -104,7 +104,7 @@ class _IstatistikSayfasiState extends State<IstatistikSayfasi> with Yukleyici {
           ? null
           : IconButton(
               tooltip: M.excel,
-              icon: Icon(Icons.table_view, color: Renk.ana),
+              icon: Icon(Icons.table_view_rounded, color: Renk.ana),
               onPressed: () => csvPaylas(context, 'yoklama-${veri['date_from']}-${veri['date_to']}', [
                 [M.adSoyad, M.grup, M.idmanSayisi, ...M.yoklamaDurumlari.values, M.habersiz, '${M.katilimOrani} (%)'],
                 for (final s in sporcular) [s['full_name'], s['group_name'], s['total'], s['present'], s['absent'], s['excused'], s['late'], s['unnotified'], s['rate']],
@@ -122,10 +122,10 @@ class _IstatistikSayfasiState extends State<IstatistikSayfasi> with Yukleyici {
           const SizedBox(width: 18),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text(M.katilimOrani, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+              const Text(M.katilimOrani, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600)),
               if (fark != null)
                 Row(children: [
-                  Icon(fark > 0 ? Icons.trending_up : (fark < 0 ? Icons.trending_down : Icons.trending_flat), color: Renk.vurgu, size: 20),
+                  Icon(fark > 0 ? Icons.trending_up_rounded : (fark < 0 ? Icons.trending_down_rounded : Icons.trending_flat_rounded), color: Renk.vurgu, size: 20),
                   const SizedBox(width: 6),
                   Expanded(child: Text('${fark > 0 ? '+' : ''}$fark ${M.puan}, ${_donem == 'sezon' ? M.gecenSezon : M.oncekiDonem}', style: const TextStyle(color: Renk.panelYazi, fontSize: 13))),
                 ]),
@@ -141,13 +141,13 @@ class _IstatistikSayfasiState extends State<IstatistikSayfasi> with Yukleyici {
             renk: Renk.turuncuZemin,
             onTap: () => git(YoklamalarSayfasi(api: widget.api, yonetici: widget.yonetici)),
             child: Row(children: [
-              const Icon(Icons.warning_amber, color: Renk.koyuTuruncu),
+              const Icon(Icons.warning_amber_rounded, color: Renk.koyuTuruncu),
               const SizedBox(width: 10),
-              Expanded(child: Text(M.yoklamasizUyari(int.parse('${veri['missing_attendance']}')), style: const TextStyle(color: Color(0xFF6B4200), fontWeight: FontWeight.w700, height: 1.3))),
-              const Icon(Icons.chevron_right, color: Renk.koyuTuruncu),
+              Expanded(child: Text(M.yoklamasizUyari(int.parse('${veri['missing_attendance']}')), style: const TextStyle(color: Color(0xFF6B4200), fontWeight: FontWeight.w600, height: 1.3))),
+              const Icon(Icons.chevron_right_rounded, color: Renk.koyuTuruncu),
             ]),
           ),
-        if (!mesgul && hata == null && o.isEmpty) const BosDurum(simge: Icons.insights, metin: M.veriYok),
+        if (!mesgul && hata == null && o.isEmpty) const BosDurum(simge: Icons.insights_rounded, metin: M.veriYok),
         if (o.isNotEmpty) ...[
           if (dikkat.isNotEmpty) ...[
             const Baslik(M.dikkat),
@@ -211,7 +211,7 @@ class YoklamaCizelgesi extends StatelessWidget {
             width: 112,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const SizedBox(height: 44),
-              for (final s in satirlar) SizedBox(height: _satir, child: Align(alignment: Alignment.centerLeft, child: Text('${s['full_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi, fontSize: 13)))),
+              for (final s in satirlar) SizedBox(height: _satir, child: Align(alignment: Alignment.centerLeft, child: Text('${s['full_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi, fontSize: 13)))),
             ]),
           ),
           Expanded(
@@ -227,7 +227,7 @@ class YoklamaCizelgesi extends StatelessWidget {
                         width: _hucre,
                         height: 44,
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Text('${int.parse('${t['date']}'.substring(8))}', style: TextStyle(fontWeight: FontWeight.w900, color: Renk.ana)),
+                          Text('${int.parse('${t['date']}'.substring(8))}', style: TextStyle(fontWeight: FontWeight.w700, color: Renk.ana)),
                           Text(M.aylarKisa[int.parse('${t['date']}'.substring(5, 7)) - 1], style: const TextStyle(fontSize: 11, color: Renk.gri)),
                         ]),
                       ),

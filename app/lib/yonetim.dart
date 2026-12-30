@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'form.dart';
 import 'metinler.dart';
+import 'tema.dart';
 
 Future<Map<String, String>> secenekYukle(Api api, String yol) async {
   final d = await api.istek(yol);
@@ -132,7 +133,7 @@ class SaatlerSayfasi extends StatelessWidget {
         title: Text('${s['group_name']} · ${M.gunler['${s['weekday']}'] ?? ''} ${s['start_time']}'),
         subtitle: Text('${s['venue_name'] ?? '-'} · ${s['duration_minutes']} dk'),
         trailing: IconButton(
-          icon: const Icon(Icons.delete_outline),
+          icon: const Icon(Icons.delete_outline_rounded),
           tooltip: M.sil,
           onPressed: () async {
             if (!await onayIste(c, M.silinsinMi, evet: M.sil)) return;
@@ -184,10 +185,10 @@ class UyelerSayfasi extends StatelessWidget {
       ekle: (c) => _form(c, null),
       satir: (c, s, yenile) => ListTile(
         title: Text('${s['full_name']}'),
-        subtitle: Text('${M.roller['${s['role']}'] ?? s['role']} · ${s['phone']}'),
-        leading: durumEtiketi(c, s),
+        subtitle: Text('${M.roller['${s['role']}'] ?? s['role']} · ${s['phone']}${jsonEvet(s['is_active']) ? '' : ' · ${M.pasif}'}'),
+        leading: Avatar(api: api, id: 0, ad: '${s['full_name']}', boyut: 40),
         trailing: IconButton(
-          icon: const Icon(Icons.key),
+          icon: const Icon(Icons.key_rounded),
           tooltip: M.sifreSifirla,
           onPressed: () async {
             if (!await onayIste(c, '${s['full_name']}: ${M.sifreSifirla}?')) return;

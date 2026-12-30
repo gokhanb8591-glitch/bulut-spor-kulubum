@@ -38,6 +38,10 @@ class Api {
   String sunucu = Ayarlar.varsayilanSunucu;
   bool get girisli => _anahtar != null;
 
+  /// Yönetici başkasının ekranına bakarken kendi anahtarı burada bekler. Önizleme anahtarı cihaza yazılmaz.
+  String? _yoneticiAnahtari;
+  bool get onizleme => _yoneticiAnahtari != null;
+
   /// Kulübün branş şablonu (mevkiler, terimler). Giriş sonrası `me` yanıtından doldurulur.
   Json brans = {};
   String bransMetni(String anahtar, String yedek) => brans[anahtar] == null ? yedek : '${brans[anahtar]}';
@@ -109,7 +113,9 @@ class Api {
         throw ApiHatasi(M.gecersizYanit, yanit.statusCode);
       }
       if (yanit.statusCode < 200 || yanit.statusCode >= 300 || zarf['success'] != true) {
-        if (yanit.statusCode == 401 && yol != 'login') {
+        if (yanit.statusCode == 401 && onizleme) {
+          onizlemeBitir();
+        } else if (yanit.statusCode == 401 && yol != 'login') {
           _anahtar = null;
           await _depo.delete(key: _anahtarKey);
           oturumDegisti.add(null);
@@ -139,7 +145,24 @@ class Api {
     oturumDegisti.add(null);
   }
 
+  Future<void> onizlemeBaslat(String uyeId) async {
+    final veri = await istek('preview', method: 'POST', govde: {'user_id': uyeId});
+    final anahtar = jsonHarita(veri['auth'])['access_token']?.toString() ?? '';
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(anahtar)) throw const ApiHatasi(M.gecersizYanit);
+    _yoneticiAnahtari = _anahtar;
+    _anahtar = anahtar;
+    oturumDegisti.add(null);
+  }
+
+  void onizlemeBitir() {
+    if (!onizleme) return;
+    _anahtar = _yoneticiAnahtari;
+    _yoneticiAnahtari = null;
+    oturumDegisti.add(null);
+  }
+
   Future<void> cikis() async {
+    if (onizleme) return onizlemeBitir();
     try {
       await istek('logout', method: 'POST');
     } on ApiHatasi {

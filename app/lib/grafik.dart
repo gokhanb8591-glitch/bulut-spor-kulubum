@@ -19,7 +19,7 @@ class Halka extends StatelessWidget {
       height: boyut,
       child: CustomPaint(
         painter: _HalkaCizimi((oran ?? 0) / 100, renk ?? Renk.vurgu, zemin),
-        child: Center(child: Text(oran == null ? '-' : '%$oran', style: TextStyle(color: yaziRengi, fontWeight: FontWeight.w900, fontSize: boyut * 0.24))),
+        child: Center(child: Text(oran == null ? '-' : '%$oran', style: TextStyle(color: yaziRengi, fontWeight: FontWeight.w700, fontSize: boyut * 0.24))),
       ),
     );
   }
@@ -32,7 +32,7 @@ class _HalkaCizimi extends CustomPainter {
   final Color zemin;
   @override
   void paint(Canvas canvas, Size s) {
-    final kalin = s.width * 0.11;
+    final kalin = s.width * 0.085;
     final alan = Rect.fromLTWH(kalin / 2, kalin / 2, s.width - kalin, s.height - kalin);
     final f = Paint()
       ..style = PaintingStyle.stroke
@@ -129,7 +129,7 @@ class _SutunGrafikState extends State<SutunGrafik> {
         ]),
       ),
       const SizedBox(height: 8),
-      Text('${s[secili].etiket}: ${s[secili].aciklama}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi)),
+      Text('${s[secili].etiket}: ${s[secili].aciklama}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi)),
     ]);
   }
 }
@@ -147,7 +147,7 @@ class CubukSatiri extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(ad, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w600))),
-          Text(deger, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w800)),
+          Text(deger, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w600)),
         ]),
         const SizedBox(height: 5),
         ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: oran / 100, minHeight: 8, color: Renk.ana, backgroundColor: Renk.soluk)),

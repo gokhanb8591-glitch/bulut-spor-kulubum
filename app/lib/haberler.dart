@@ -79,7 +79,7 @@ class BuyukHaberKarti extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(18),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${haber['title']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, height: 1.2, fontWeight: FontWeight.w800)),
+                  Text('${haber['title']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, height: 1.2, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 6),
                   Text(haberAltYazi(haber), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.panelYazi, fontSize: 13, fontWeight: FontWeight.w600)),
                 ]),
@@ -111,7 +111,7 @@ class HaberSatiri extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${haber['title']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, height: 1.25, color: Renk.yazi)),
+              Text('${haber['title']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, height: 1.25, color: Renk.yazi)),
               const SizedBox(height: 4),
               Text(haberAltYazi(haber), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.gri, fontSize: 12)),
             ]),
@@ -185,7 +185,7 @@ class _HaberlerSayfasiState extends State<HaberlerSayfasi> {
                       if (await haberFormu(context, widget.api, widget.rol, null) && mounted) await _yukle();
                     },
                     style: FilledButton.styleFrom(minimumSize: const Size(48, 46)),
-                    icon: const Icon(Icons.add),
+                    icon: const Icon(Icons.add_rounded),
                     label: const Text(M.haber),
                   ),
           ),
@@ -196,7 +196,7 @@ class _HaberlerSayfasiState extends State<HaberlerSayfasi> {
             onRefresh: _yukle,
             child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
               if (_hata != null) Padding(padding: const EdgeInsets.all(8), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-              if (!_mesgul && _hata == null && _satirlar.isEmpty) const BosDurum(simge: Icons.newspaper, metin: M.haberYok),
+              if (!_mesgul && _hata == null && _satirlar.isEmpty) const BosDurum(simge: Icons.newspaper_rounded, metin: M.haberYok),
               for (final (i, h) in _satirlar.indexed)
                 if (i == 0 || h['photo_v'] != null) BuyukHaberKarti(api: widget.api, haber: h, onTap: () => _ac(h)) else HaberSatiri(api: widget.api, haber: h, onTap: () => _ac(h)),
               if (_dahaVar) TextButton(onPressed: _mesgul ? null : () => _yukle(devam: true), child: const Text(M.dahaEski)),
@@ -258,7 +258,7 @@ class HaberDetaySayfasi extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${haber['title']}', style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w900, color: Renk.yazi)),
+              Text('${haber['title']}', style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w700, color: Renk.yazi)),
               const SizedBox(height: 10),
               Text('${haberAltYazi(haber)} · ${haber['author_name']}', style: const TextStyle(color: Renk.gri, fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 18),
@@ -376,9 +376,9 @@ class _HaberFormSayfasiState extends State<HaberFormSayfasi> {
                   : _eskiFoto
                       ? SizedBox(width: double.infinity, child: HaberGorseli(api: widget.api, haber: widget.ilk!))
                       : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(Icons.add_a_photo, size: 44, color: Renk.ana),
+                          Icon(Icons.add_a_photo_rounded, size: 44, color: Renk.ana),
                           const SizedBox(height: 8),
-                          Text(M.fotoEkle, style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w800, fontSize: 16)),
+                          Text(M.fotoEkle, style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w600, fontSize: 16)),
                         ]),
             ),
           ),

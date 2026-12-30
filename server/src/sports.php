@@ -46,3 +46,28 @@ function sport_template(?string $key): array {
     $key = isset(SPORTS[(string)$key]) ? (string)$key : 'individual';
     return ['key' => $key] + SPORTS[$key];
 }
+/** Branş değiştiyse eski branştan kalan mevki gösterilmez; kayıt silinmez, eski branşa dönülünce yeniden görünür. */
+function sport_position(array $positions, ?string $p): string { return $positions && !in_array($p, $positions, true) ? '' : (string)$p; }
+
+function r_sports(array $u): array {
+    need_role($u, 'admin');
+    $rows = []; foreach (array_keys(SPORTS) as $k) $rows[] = sport_template($k);
+    return ['rows' => $rows];
+}
+
+/** Kulübün branşını değiştirir. Logosu olmayan ya da rengini elle seçmemiş kulüp yeni branşın rengine geçer. */
+function r_club_sport(array $u, array $b): array {
+    need_role($u, 'admin');
+    $yeni = (string)($b['sport'] ?? '');
+    if (!isset(SPORTS[$yeni])) fail('Branş seçin.');
+    $c = q('SELECT code,sport,color_primary,color_secondary FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $renk = [strtoupper($c['color_primary']), strtoupper($c['color_secondary'])];
+    $hazir = in_array($renk, [ORIGINAL_COLORS, SPORTS[$c['sport']]['colors'] ?? []], true);
+    tx(function () use ($u, $yeni, $c, $hazir) {
+        q('UPDATE clubs SET sport=?,sport_confirmed=1 WHERE id=?', [$yeni, $u['club_id']]);
+        if ($hazir) set_logo_theme($u['club_id'], SPORTS[$yeni]['colors']);
+        if ($c['code'] === 'ornek') demo_sport($u, $yeni);
+        audit($u, 'club.sport', 'club', $u['club_id']);
+    });
+    return r_me($u);
+}
