@@ -38,6 +38,9 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
   bool _mesgul = true;
   String? _hata;
 
+  /// Velinin kartta baktığı çocuk; seçmediyse idmanı en yakın olan.
+  String? _cocuk;
+
   @override
   void initState() {
     super.initState();
@@ -112,7 +115,8 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     final veli = rol == 'parent' || rol == 'athlete';
     final ist = jsonHarita(_veri['stats']);
     final bugun = jsonSatirlar(_veri['today']);
-    final cocuklar = jsonSatirlar(_veri['children']);
+    final cocuklar = cocukSirasi(jsonSatirlar(_veri['children']));
+    final secili = cocuklar.firstWhere((c) => '${c['id']}' == _cocuk, orElse: () => cocuklar.firstOrNull ?? {});
     final bekleyen = int.tryParse('${ist['pending_corrections']}') ?? 0;
     final kulupAdi = '${widget.kulup['name']}';
     final siradaki = jsonHarita(_veri['next_match']);
@@ -192,7 +196,9 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
             if (veli) ...[
               const SizedBox(height: 16),
               if (!_mesgul && _hata == null && cocuklar.isEmpty) const Kart(child: Text(M.kayitYok, style: TextStyle(color: Renk.gri))),
-              for (final c in cocuklar) CocukKarti(key: ValueKey('cocuk_${c['id']}'), api: api, cocuk: c, yenile: _yukle),
+              // Hep tek kart görünür; birden çok çocukta üstteki adlardan geçilir.
+              if (cocuklar.length > 1) CocukSecici(api: api, cocuklar: cocuklar, secili: '${secili['id']}', sec: (id) => setState(() => _cocuk = id)),
+              if (secili.isNotEmpty) CocukKarti(key: ValueKey('cocuk_${secili['id']}'), api: api, cocuk: secili, kardesler: [for (final c in cocuklar) if (c != secili) c], yenile: _yukle),
             ],
             if (!veli) ...[
               const SizedBox(height: 14),

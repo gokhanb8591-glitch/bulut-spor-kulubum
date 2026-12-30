@@ -78,4 +78,15 @@ void main() {
     await t.tap(find.text('24'));
     expect(acilan, '24');
   });
+
+  test('tek kartta idmanı en yakın çocuk, kalan idmanlar tarih sırasıyla diğerlerinde', () {
+    Json idman(int id, String gun) => {'id': id, 'training_date': gun, 'start_time': '17:00'};
+    final a = <String, dynamic>{'id': 1, 'is_active': 1, 'next_training': idman(10, '2027-01-05'), 'upcoming': [idman(11, '2027-01-07')]};
+    final b = <String, dynamic>{'id': 2, 'is_active': 1, 'next_training': idman(20, '2027-01-02'), 'upcoming': [idman(21, '2027-01-06')]};
+    final p = <String, dynamic>{'id': 3, 'is_active': 0, 'next_training': null, 'upcoming': []};
+    final sira = cocukSirasi([p, a, b]);
+    expect([for (final c in sira) c['id']], [2, 1, 3]);
+    expect([for (final (_, t) in digerIdmanlar(sira.first, sira.sublist(1))) t['id']], [10, 21]);
+    expect(digerIdmanlar(a, const []).length, 1);
+  });
 }

@@ -475,6 +475,58 @@ class SonucKarti extends StatelessWidget {
   }
 }
 
+/// Birden çok çocuğu olan velide kartın hangi çocuğu göstereceği. Geciken aidatı olan çocukta kırmızı nokta vardır.
+class CocukSecici extends StatelessWidget {
+  const CocukSecici({super.key, required this.api, required this.cocuklar, required this.secili, required this.sec});
+  final Api api;
+  final List<Json> cocuklar;
+  final String secili;
+  final void Function(String) sec;
+  @override
+  Widget build(BuildContext context) {
+    final adlar = [for (final c in cocuklar) '${c['full_name']}'.split(' ').first];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(children: [
+        for (final (i, c) in cocuklar.indexed)
+          Builder(builder: (_) {
+            final bu = '${c['id']}' == secili;
+            final geciken = ((c['overdue'] as num?) ?? 0) > 0;
+            // Aynı çocuk iki branştaysa adının yanına grubu yazılır.
+            final ad = adlar.where((a) => a == adlar[i]).length > 1 ? '${adlar[i]} · ${c['group_name']}' : adlar[i];
+            return Padding(
+              padding: const EdgeInsets.only(right: 9),
+              child: Semantics(
+                selected: bu,
+                button: true,
+                label: geciken ? '$ad, ${M.gecikenAidat}' : ad,
+                excludeSemantics: true,
+                child: Material(
+                  color: bu ? Renk.ana : Colors.white,
+                  shape: StadiumBorder(side: bu ? BorderSide.none : BorderSide(color: Renk.cizgi)),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => sec('${c['id']}'),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 6, 15, 6),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Badge(isLabelVisible: geciken, backgroundColor: Renk.kirmizi, smallSize: 10, child: Avatar(api: api, id: c['id'], ad: '${c['full_name']}', surum: c['photo_v'], boyut: 36)),
+                        const SizedBox(width: 9),
+                        Text(ad, style: TextStyle(color: bu ? Colors.white : Renk.yazi, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+      ]),
+    );
+  }
+}
+
 /// Kulübün sıradaki maçları: yana kayan kartlar, altında hangi kartta olunduğunu gösteren noktalar.
 class MacSeridi extends StatefulWidget {
   const MacSeridi({super.key, required this.api, required this.maclar, required this.kulupAdi, required this.ac});

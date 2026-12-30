@@ -11,12 +11,37 @@ import 'paylas.dart';
 import 'sporcu_yoklama.dart';
 import 'tema.dart';
 
-/// Velinin ana sayfasındaki çocuk kartı: sıradaki idman ve yanıtı, sıradaki maç, bu ayın devamı ve aidat tek yerde.
+/// Birden çok çocukta kartın sırası: aktif olanlar, içlerinde idmanı en yakın olan başta.
+List<Json> cocukSirasi(List<Json> cocuklar) {
+  String an(Json c) {
+    final t = jsonHarita(c['next_training']);
+    return '${jsonEvet(c['is_active']) ? 0 : 1} ${t.isEmpty ? '9999' : '${t['training_date']} ${t['start_time']}'}';
+  }
+
+  final sirali = cocuklar.indexed.toList()..sort((a, b) => an(a.$2) == an(b.$2) ? a.$1 - b.$1 : an(a.$2).compareTo(an(b.$2)));
+  return [for (final (_, c) in sirali) c];
+}
+
+/// "Diğer idmanlar" listesi: çocuğun sonraki idmanları ve kardeşlerin sıradaki idmanı, tarih sırasıyla.
+List<(Json, Json)> digerIdmanlar(Json cocuk, List<Json> kardesler) {
+  final liste = [
+    for (final t in jsonSatirlar(cocuk['upcoming'])) (cocuk, t),
+    for (final k in kardesler)
+      if (jsonHarita(k['next_training']).isNotEmpty) (k, jsonHarita(k['next_training'])),
+  ];
+  String an((Json, Json) x) => '${x.$2['training_date']} ${x.$2['start_time']}';
+  return liste..sort((a, b) => an(a).compareTo(an(b)));
+}
+
+/// Velinin ana sayfasındaki tek çocuk kartı: aidat, sıradaki idman ve yanıtı, bu ayın devamı. Diğer idmanlar düğmeyle açılır.
 /// Başlığa dokununca kapanıp açılır.
 class CocukKarti extends StatefulWidget {
-  const CocukKarti({super.key, required this.api, required this.cocuk, required this.yenile, this.acik = true});
+  const CocukKarti({super.key, required this.api, required this.cocuk, required this.yenile, this.acik = true, this.kardesler = const []});
   final Api api;
   final Json cocuk;
+
+  /// Velinin diğer çocukları; idmanları "Diğer idmanlar" altında adlarıyla yazar.
+  final List<Json> kardesler;
   final Future<void> Function() yenile;
   final bool acik;
   @override
@@ -166,13 +191,13 @@ class _CocukKartiState extends State<CocukKarti> {
 
   /// "Diğer idmanlar"a basınca kartın içinde açılan sıradaki idmanlar.
   List<Widget> _siradakiler(Json c) {
-    final liste = jsonSatirlar(c['upcoming']);
+    final liste = digerIdmanlar(c, widget.kardesler);
     return [
       const Divider(height: 1),
       if (liste.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 2), child: Text(M.idmanPlanlanmadi, style: TextStyle(color: Renk.gri))),
-      for (final (i, t) in liste.indexed) ...[
+      for (final (i, (k, t)) in liste.indexed) ...[
         if (i > 0) const Divider(height: 1, indent: 77),
-        IdmanSatiri(key: ValueKey('sira_${c['id']}_${t['id']}'), api: widget.api, sporcuId: '${c['id']}', idman: t),
+        IdmanSatiri(key: ValueKey('sira_${k['id']}_${t['id']}'), api: widget.api, sporcuId: '${k['id']}', idman: t, kisi: widget.kardesler.isEmpty ? null : '${'${k['full_name']}'.split(' ').first} · ${k['group_name']}'),
       ],
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
@@ -394,11 +419,14 @@ Future<String?> mazeretSor(BuildContext context, String ilk) async {
 
 /// Tek satırlık idman: gün, saat, saha ve verilen yanıt. Dokununca yol tarifi ve yanıt düğmeleri açılır.
 class IdmanSatiri extends StatefulWidget {
-  const IdmanSatiri({super.key, required this.api, required this.sporcuId, required this.idman, this.acik = false});
+  const IdmanSatiri({super.key, required this.api, required this.sporcuId, required this.idman, this.acik = false, this.kisi});
   final Api api;
   final String sporcuId;
   final Json idman;
   final bool acik;
+
+  /// Birden çok çocuğun idmanı aynı listedeyse kimin olduğu.
+  final String? kisi;
   @override
   State<IdmanSatiri> createState() => _IdmanSatiriState();
 }
@@ -435,6 +463,7 @@ class _IdmanSatiriState extends State<IdmanSatiri> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${gun == null ? '' : '${M.gunler['${gun.weekday}']} · '}${t['start_time']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, letterSpacing: -0.2, fontWeight: FontWeight.w600, color: iptal ? Renk.gri : Renk.yazi, decoration: iptal ? TextDecoration.lineThrough : null)),
+                  if (widget.kisi != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(widget.kisi!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Renk.ana, fontSize: 12.5, fontWeight: FontWeight.w600))),
                   const SizedBox(height: 3),
                   Text([if (saha.isNotEmpty) saha, '${t['duration_minutes']} dk'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.gri, fontSize: 12.5)),
                   if (altta && etiket != null) Padding(padding: const EdgeInsets.only(top: 6), child: etiket),
