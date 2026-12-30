@@ -6,8 +6,11 @@ import 'tema.dart';
 
 /// Yüzde halkası; ortasında oran yazar.
 class Halka extends StatelessWidget {
-  const Halka({super.key, required this.oran, this.boyut = 96, this.renk, this.zemin = const Color(0x33FFFFFF), this.yaziRengi = Colors.white});
+  const Halka({super.key, required this.oran, this.boyut = 96, this.renk, this.zemin = const Color(0x33FFFFFF), this.yaziRengi = Colors.white, this.yazi});
   final int? oran;
+
+  /// Verilirse ortada yüzde yerine bu yazar.
+  final String? yazi;
   final double boyut;
   final Color? renk;
   final Color zemin;
@@ -19,7 +22,7 @@ class Halka extends StatelessWidget {
       height: boyut,
       child: CustomPaint(
         painter: _HalkaCizimi((oran ?? 0) / 100, renk ?? Renk.vurgu, zemin),
-        child: Center(child: Text(oran == null ? '-' : '%$oran', style: TextStyle(color: yaziRengi, fontWeight: FontWeight.w700, fontSize: boyut * 0.24))),
+        child: Center(child: Text(yazi ?? (oran == null ? '-' : '%$oran'), style: TextStyle(color: yaziRengi, fontWeight: FontWeight.w700, fontSize: boyut * 0.24))),
       ),
     );
   }

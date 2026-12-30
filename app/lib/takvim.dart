@@ -75,16 +75,19 @@ class YanitSayilari extends StatelessWidget {
 
 /// Haftalık takvim: üstte günler, altta seçilen günün idman ve maçları.
 class TakvimSayfasi extends StatefulWidget {
-  const TakvimSayfasi({super.key, required this.api, required this.rol});
+  const TakvimSayfasi({super.key, required this.api, required this.rol, this.gun});
   final Api api;
   final String rol;
+
+  /// Açılışta seçili gün; verilmezse bugün.
+  final DateTime? gun;
   @override
   State<TakvimSayfasi> createState() => _TakvimSayfasiState();
 }
 
 class _TakvimSayfasiState extends State<TakvimSayfasi> with Yukleyici {
   static DateTime _yalin(DateTime d) => DateTime(d.year, d.month, d.day);
-  DateTime _gun = _yalin(DateTime.now());
+  late DateTime _gun = _yalin(widget.gun ?? DateTime.now());
   DateTime get _pazartesi => DateTime(_gun.year, _gun.month, _gun.day - (_gun.weekday - 1));
   bool get _saha => widget.rol == 'admin' || widget.rol == 'coach';
 

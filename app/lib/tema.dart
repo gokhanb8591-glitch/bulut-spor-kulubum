@@ -42,7 +42,17 @@ class Renk {
   static Color get zemin => Color.lerp(ana, const Color(0xFFF7F8FA), 0.982)!;
   static Color get bolum => Color.lerp(ana, const Color(0xFFF7F8FA), 0.975)!;
   static Color get cizgi => Color.lerp(ana, const Color(0xFFEBEDF1), 0.95)!;
-  static Color get soluk => Color.lerp(ana, Colors.white, 0.915)!;
+  static Color get soluk => acik(ana, 0.9);
+
+  /// Rengin çok açık tonu. Lacivert gibi koyu renkler griye dönmesin diye önce canlandırılır.
+  static Color acik(Color c, double beyaz) {
+    final h = HSLColor.fromColor(c);
+    final canli = h.lightness < 0.42 && h.saturation > 0.12 ? h.withLightness(0.5).withSaturation((h.saturation * 1.5).clamp(0, 0.85)).toColor() : c;
+    return Color.lerp(canli, Colors.white, beyaz)!;
+  }
+
+  /// Görselin üstündeki yazının okunması için alttan gelen koyuluk.
+  static Color get perde => Color.lerp(ana, const Color(0xFF05080F), 0.72)!;
 
   static const mavi = Color(0xFF167BB2);
   static const yazi = Color(0xFF171D29);
@@ -170,18 +180,26 @@ class RenkliKart extends StatelessWidget {
 
 /// Soluk zeminli küçük simge.
 class SimgeRozeti extends StatelessWidget {
-  const SimgeRozeti(this.simge, {super.key, this.boyut = 42, this.renk});
+  const SimgeRozeti(this.simge, {super.key, this.boyut = 42, this.renk, this.dolu = false});
   final IconData simge;
   final double boyut;
   final Color? renk;
+
+  /// Kulüp renginin geçişiyle dolu, simgesi beyaz.
+  final bool dolu;
   @override
   Widget build(BuildContext context) {
     final r = renk ?? Renk.ana;
     return Container(
       width: boyut,
       height: boyut,
-      decoration: BoxDecoration(color: Color.lerp(r, Colors.white, 0.9), borderRadius: BorderRadius.circular(boyut * 0.32)),
-      child: Icon(simge, color: r, size: boyut * 0.5),
+      decoration: BoxDecoration(
+        color: dolu ? null : Renk.acik(r, 0.9),
+        gradient: dolu ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Renk.gecis) : null,
+        borderRadius: BorderRadius.circular(boyut * 0.32),
+        boxShadow: dolu ? [BoxShadow(color: Renk.ana.withValues(alpha: 0.22), blurRadius: 10, offset: const Offset(0, 4))] : null,
+      ),
+      child: Icon(simge, color: dolu ? Colors.white : r, size: boyut * 0.5),
     );
   }
 }
@@ -401,7 +419,7 @@ class Avatar extends StatelessWidget {
       width: boyut,
       height: boyut,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: Color.lerp(Renk.ana, Colors.white, 0.88), shape: BoxShape.circle),
+      decoration: BoxDecoration(color: Renk.acik(Renk.ana, 0.88), shape: BoxShape.circle),
       child: Text(basHarfler(ad), style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w600, fontSize: boyut * 0.34)),
     );
     if (surum == null || '$surum'.isEmpty) return harf;
@@ -426,7 +444,7 @@ class Baslik extends StatelessWidget {
   final VoidCallback? tumu;
   @override
   Widget build(BuildContext context) {
-    final yazi = Text(metin, style: const TextStyle(fontSize: 16.5, letterSpacing: -0.3, fontWeight: FontWeight.w700, color: Renk.yazi));
+    final yazi = Text(metin, style: const TextStyle(fontSize: 17.5, letterSpacing: -0.4, fontWeight: FontWeight.w700, color: Renk.yazi));
     if (tumu == null) return Padding(padding: const EdgeInsets.fromLTRB(4, 24, 4, 12), child: yazi);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 14, 0, 2),
@@ -482,16 +500,20 @@ class FormaKarti extends StatelessWidget {
 
   /// Üstüne beyaz yazı gelecek büyük görseller koyu çizilir.
   final bool koyu;
+  static const _formali = {'football', 'basketball', 'volleyball', 'handball'};
   @override
   Widget build(BuildContext context) {
     final a = Renk.ana;
     return LayoutBuilder(
       builder: (_, o) => DecoratedBox(
-        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: koyu ? Renk.gecis : [Color.lerp(a, Colors.white, 0.93)!, Color.lerp(a, Colors.white, 0.78)!])),
+        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: koyu ? Renk.gecis : [Renk.acik(a, 0.93), Renk.acik(a, 0.78)])),
         child: CustomPaint(
           painter: BransDeseni(brans, renk: koyu ? const Color(0x24FFFFFF) : a.withValues(alpha: 0.13)),
-          child: Center(
-            child: Text('${forma ?? basHarfler(ad)}', textScaler: TextScaler.noScaling, style: TextStyle(color: koyu ? const Color(0x4DFFFFFF) : a, fontSize: o.biggest.shortestSide * 0.42, height: 1, letterSpacing: -2, fontWeight: FontWeight.w800)),
+          child: koyu && forma != null && _formali.contains(brans)
+              ? Align(alignment: const Alignment(0, -0.62), child: Forma(numara: '$forma', kolsuz: brans == 'basketball', boyut: o.biggest.shortestSide * 0.5))
+              : Align(
+                  alignment: koyu ? const Alignment(0, -0.5) : Alignment.center,
+                  child: Text('${forma ?? basHarfler(ad)}', textScaler: TextScaler.noScaling, style: TextStyle(color: koyu ? const Color(0x4DFFFFFF) : a, fontSize: o.biggest.shortestSide * (koyu ? 0.34 : 0.42), height: 1, letterSpacing: -2, fontWeight: FontWeight.w800)),
           ),
         ),
       ),
@@ -499,10 +521,103 @@ class FormaKarti extends StatelessWidget {
   }
 }
 
+/// Kulüp renklerinde, sırtında numara yazan forma.
+class Forma extends StatelessWidget {
+  const Forma({super.key, required this.numara, required this.boyut, this.kolsuz = false});
+  final String numara;
+  final double boyut;
+  final bool kolsuz;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: boyut,
+        height: boyut,
+        child: CustomPaint(
+          painter: _FormaCizimi(Renk.ana, Renk.vurgu, kolsuz),
+          child: Align(
+            alignment: const Alignment(0, 0.24),
+            child: Text(numara, textScaler: TextScaler.noScaling, style: TextStyle(color: Renk.ana, fontSize: boyut * 0.4, height: 1, letterSpacing: -2, fontWeight: FontWeight.w800)),
+          ),
+        ),
+      );
+}
+
+class _FormaCizimi extends CustomPainter {
+  const _FormaCizimi(this.ana, this.vurgu, this.kolsuz);
+  final Color ana;
+  final Color vurgu;
+  final bool kolsuz;
+  @override
+  void paint(Canvas canvas, Size s) {
+    canvas
+      ..save()
+      ..scale(s.width / 100, s.height / 100);
+    final yaka = kolsuz ? 13.0 : 8.0;
+    final govde = Path();
+    if (kolsuz) {
+      govde
+        ..moveTo(33, 6)
+        ..quadraticBezierTo(50, 6 + yaka * 2, 67, 6)
+        ..lineTo(76, 6)
+        ..quadraticBezierTo(74, 30, 84, 38)
+        ..lineTo(84, 90)
+        ..quadraticBezierTo(50, 98, 16, 90)
+        ..lineTo(16, 38)
+        ..quadraticBezierTo(26, 30, 24, 6)
+        ..close();
+    } else {
+      govde
+        ..moveTo(36, 6)
+        ..quadraticBezierTo(50, 6 + yaka * 2, 64, 6)
+        ..lineTo(78, 12)
+        ..lineTo(98, 34)
+        ..lineTo(84, 47)
+        ..lineTo(78, 41)
+        ..lineTo(78, 91)
+        ..quadraticBezierTo(50, 98, 22, 91)
+        ..lineTo(22, 41)
+        ..lineTo(16, 47)
+        ..lineTo(2, 34)
+        ..lineTo(22, 12)
+        ..close();
+    }
+    final serit = Color.lerp(vurgu, ana, vurgu.computeLuminance() > 0.8 ? 0.35 : 0)!;
+    canvas
+      ..drawShadow(govde, const Color(0xFF000000), 6, false)
+      ..drawPath(govde, Paint()..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFFFFF), Color(0xFFDDE4EE)]).createShader(const Rect.fromLTWH(0, 0, 100, 100)))
+      ..save()
+      ..clipPath(govde);
+    final c = Paint()
+      ..color = serit
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7;
+    // Yaka, kol ağızları ve etek ucu kulübün ikinci renginde.
+    canvas.drawPath(Path()..moveTo(kolsuz ? 33 : 36, 6)..quadraticBezierTo(50, 6 + yaka * 2, kolsuz ? 67 : 64, 6), c);
+    if (kolsuz) {
+      canvas
+        ..drawPath(Path()..moveTo(24, 6)..quadraticBezierTo(26, 30, 16, 38), c)
+        ..drawPath(Path()..moveTo(76, 6)..quadraticBezierTo(74, 30, 84, 38), c);
+    } else {
+      canvas
+        ..drawLine(const Offset(2, 34), const Offset(16, 47), c)
+        ..drawLine(const Offset(98, 34), const Offset(84, 47), c);
+    }
+    canvas
+      ..drawPath(Path()..moveTo(10, 89)..quadraticBezierTo(50, 97, 90, 89), c)
+      ..restore()
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_FormaCizimi e) => e.ana != ana || e.vurgu != vurgu || e.kolsuz != kolsuz;
+}
+
 /// Kulübün logosu; yoksa baş harfleri.
 class KulupArmasi extends StatelessWidget {
-  const KulupArmasi({super.key, required this.api, this.boyut = 52});
+  const KulupArmasi({super.key, required this.api, this.boyut = 52, this.cerceve = false});
   final Api api;
+
+  /// Renkli zeminde armanın belli olması için ince beyaz çerçeve.
+  final bool cerceve;
   final double boyut;
   @override
   Widget build(BuildContext context) {
@@ -512,7 +627,7 @@ class KulupArmasi extends StatelessWidget {
       width: boyut,
       height: boyut,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: logolu ? Colors.white : null, gradient: logolu ? null : LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Renk.gecis), borderRadius: BorderRadius.circular(boyut * 0.28)),
+      decoration: BoxDecoration(color: logolu ? Colors.white : null, gradient: logolu ? null : LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Renk.gecis), borderRadius: BorderRadius.circular(boyut * 0.28), border: cerceve ? Border.all(color: logolu ? Colors.white : const Color(0x66FFFFFF), width: logolu ? 3 : 1.5) : null),
       child: !logolu
           ? harf
           : Image.network(api.logoAdresi(), headers: api.yetkiBasliklari, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => harf),
@@ -790,7 +905,7 @@ class TakvimYapragi extends StatelessWidget {
           width: 50,
           height: 54,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: Color.lerp(r, Colors.white, 0.91), borderRadius: BorderRadius.circular(15)),
+          decoration: BoxDecoration(color: Renk.acik(r, 0.91), borderRadius: BorderRadius.circular(15)),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('${d.day}', style: TextStyle(color: r, fontSize: 20, height: 1.1, letterSpacing: -0.4, fontWeight: FontWeight.w700)),
             Text(M.aylarKisa[d.month - 1], style: TextStyle(color: r, fontSize: 11, height: 1.3, fontWeight: FontWeight.w500)),

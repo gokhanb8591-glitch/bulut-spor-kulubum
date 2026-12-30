@@ -29,16 +29,22 @@ class HaberGorseli extends StatelessWidget {
   final Api api;
   final Json haber;
   final double simgeBoyutu;
-  static const _zeminler = [
-    [Color(0xFF1CC3D2), Color(0xFF0E8794), Color(0xFF066570)],
-    [Color(0xFFF7B23B), Color(0xFFE07A1F), Color(0xFF9A3B12)],
-    [Color(0xFF27AE6B), Color(0xFF14724A), Color(0xFF0D3B34)],
-    [Color(0xFF8A56C2), Color(0xFF4B2E8C), Color(0xFF2A2150)],
-  ];
+
+  /// Fotoğrafsız haberlerin zemini kulübün renginden türetilir; her haber biraz farklıdır.
+  static List<Color> _zemin(int no) {
+    final h = HSLColor.fromColor(Renk.ana);
+    Color ton(double kayma, double acik) => h.withHue((h.hue + kayma) % 360).withSaturation((h.saturation * 1.1).clamp(0, 1)).withLightness((h.lightness * acik).clamp(0.12, 0.42)).toColor();
+    return switch (no % 3) {
+      0 => [ton(0, 1.5), ton(0, 0.8)],
+      1 => [ton(-22, 1.7), ton(-10, 0.85)],
+      _ => [ton(20, 1.6), ton(8, 0.8)],
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final no = int.tryParse('${haber['id']}') ?? 0;
-    final zemin = BransZemini(brans: '${api.brans['key'] ?? ''}', renkler: _zeminler[no % _zeminler.length], simgeBoyutu: simgeBoyutu, child: const SizedBox.expand());
+    final zemin = BransZemini(brans: '${api.brans['key'] ?? ''}', renkler: _zemin(no), simgeBoyutu: simgeBoyutu, child: const SizedBox.expand());
     if (haber['photo_v'] == null) return zemin;
     return Image.network(
       api.haberFotoAdresi(haber['id'], haber['photo_v']),
@@ -73,7 +79,7 @@ class BuyukHaberKarti extends StatelessWidget {
           width: double.infinity,
           child: Stack(fit: StackFit.expand, children: [
             HaberGorseli(api: api, haber: haber),
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.25, 1], colors: [Color(0x000A2E38), Color(0xE60A2E38)]))),
+            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0.3, 1], colors: [Renk.perde.withValues(alpha: 0), Renk.perde.withValues(alpha: 0.88)]))),
             Align(
               alignment: Alignment.bottomLeft,
               child: Padding(

@@ -7,7 +7,9 @@ import 'package:image_picker/image_picker.dart';
 import 'aidat.dart';
 import 'api.dart';
 import 'form.dart';
+import 'grafik.dart';
 import 'kod.dart';
+import 'maclar.dart';
 import 'metinler.dart';
 import 'paylas.dart';
 import 'sporcu_yoklama.dart';
@@ -283,24 +285,131 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
     }
   }
 
-  Widget _bilgi(String etiket, String deger) {
-    if (deger.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(etiket, style: const TextStyle(color: Renk.gri)),
-        const SizedBox(width: 16),
-        Expanded(child: Text(deger, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi))),
+  Widget _bilgi(IconData simge, String etiket, String deger) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 11, 16, 11),
+        child: Row(children: [
+          SimgeRozeti(simge, boyut: 40),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(etiket, style: const TextStyle(color: Renk.gri, fontSize: 12.5)),
+              const SizedBox(height: 1),
+              Text(deger, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: Renk.yazi)),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _sayi(dynamic n, String ad) => Expanded(
+        child: Column(children: [
+          FittedBox(fit: BoxFit.scaleDown, child: Text('${n ?? '-'}', style: const TextStyle(color: Renk.yazi, fontSize: 25, height: 1.15, letterSpacing: -0.7, fontWeight: FontWeight.w800))),
+          const SizedBox(height: 3),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(ad, style: const TextStyle(color: Renk.gri, fontSize: 12, fontWeight: FontWeight.w500))),
+        ]),
+      );
+
+  Widget _cam(String yazi, {bool dolu = false}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: dolu ? Colors.white : const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(999)),
+        child: Text(yazi, style: TextStyle(color: dolu ? Renk.ana : Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+      );
+
+  /// Son idmanlar, dört durumun payı ve sayıları.
+  Widget _katilimKarti(Json katilim) {
+    final son = jsonSatirlar(_karne['recent']);
+    final toplam = DurumRozeti.gorunum.keys.fold<int>(0, (a, k) => a + (int.tryParse('${katilim[k]}') ?? 0));
+    final seri = int.tryParse('${_karne['streak']}') ?? 0;
+    final grup = int.tryParse('${_karne['group_rate']}');
+    return Kart(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      onTap: () => _ac(SporcuGecmisSayfasi(api: widget.api, sporcu: _s)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (son.isNotEmpty) ...[
+          Text(M.sonIdmanlar(son.length), style: const TextStyle(color: Renk.gri, fontSize: 12.5, fontWeight: FontWeight.w500)),
+          const SizedBox(height: 10),
+          Row(children: [
+            for (final d in son)
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Column(children: [
+                      DurumRozeti(durum: '${d['status']}', boyut: 28),
+                      const SizedBox(height: 4),
+                      Text('${DateTime.tryParse('${d['training_date']}')?.day ?? ''}', style: const TextStyle(color: Renk.gri, fontSize: 11.5)),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 16),
+        ],
+        if (toplam > 0) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 11,
+              child: Row(children: [
+                for (final e in DurumRozeti.gorunum.entries)
+                  if ((int.tryParse('${katilim[e.key]}') ?? 0) > 0) Expanded(flex: int.parse('${katilim[e.key]}'), child: Container(margin: const EdgeInsets.only(right: 2), color: e.value.$2)),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Row(children: [
+          for (final e in DurumRozeti.gorunum.entries)
+            Expanded(
+              child: Column(children: [
+                Text('${katilim[e.key] ?? '-'}', style: const TextStyle(color: Renk.yazi, fontSize: 18, letterSpacing: -0.3, fontWeight: FontWeight.w700)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: e.value.$2, shape: BoxShape.circle)),
+                    const SizedBox(width: 5),
+                    Text(M.yoklamaDurumlari[e.key]!, style: const TextStyle(color: Renk.gri, fontSize: 12)),
+                  ]),
+                ),
+              ]),
+            ),
+        ]),
+        if (seri > 1 || grup != null) ...[
+          const SizedBox(height: 12),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          if (seri > 1) BilgiSatiri(Icons.local_fire_department_rounded, M.seri(seri), renk: Renk.koyuTuruncu),
+          if (grup != null) BilgiSatiri(Icons.groups_rounded, M.grupOrtalamasi(grup)),
+        ],
       ]),
     );
   }
 
-  Widget _sayi(dynamic n, String ad) => Expanded(
-        child: Column(children: [
-          Text('${n ?? '-'}', style: const TextStyle(color: Renk.yazi, fontSize: 20, letterSpacing: -0.4, fontWeight: FontWeight.w700)),
-          Text(ad, textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri, fontSize: 12)),
-        ]),
-      );
+  Widget _macSatiri(Json m) {
+    final sonuc = macSonucu(m);
+    final renk = switch (sonuc) { MacSonucu.galibiyet => Renk.yesil, MacSonucu.maglubiyet => Renk.kirmizi, _ => Renk.ana };
+    final puan = int.tryParse('${m['points']}') ?? 0;
+    final ev = jsonEvet(m['is_home']);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+      child: Row(children: [
+        TakvimYapragi(tarih: '${m['match_date']}', renk: renk),
+        const SizedBox(width: 13),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${m['opponent'] ?? ''}'.isEmpty ? '${m['title']}' : '${m['opponent']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, height: 1.25, color: Renk.yazi)),
+            const SizedBox(height: 3),
+            Text(puan > 0 ? '$puan ${widget.api.bransMetni('player_score_label', M.puan)}' : (ev ? M.evSahibi : M.deplasman), style: TextStyle(color: puan > 0 ? Renk.ana : Renk.gri, fontSize: 12.5, fontWeight: puan > 0 ? FontWeight.w600 : FontWeight.w400)),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        if (m['our_score'] != null)
+          Text(ev ? '${m['our_score']}-${m['their_score']}' : '${m['their_score']}-${m['our_score']}', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.5, fontSize: 19, color: renk))
+        else
+          Flexible(child: Text('${m['result_note'] ?? ''}', textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi))),
+      ]),
+    );
+  }
 
   int? _yas() {
     final d = DateTime.tryParse('${_s['birth_date']}');
@@ -323,19 +432,19 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
       child: Scaffold(
       body: ListView(padding: EdgeInsets.zero, children: [
         SizedBox(
-          height: 330,
+          height: 372,
           child: Stack(fit: StackFit.expand, children: [
-            ClipRRect(borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)), child: SporcuGorseli(api: api, sporcu: _s, koyu: true)),
-            const DecoratedBox(
+            ClipRRect(borderRadius: const BorderRadius.vertical(bottom: Radius.circular(34)), child: SporcuGorseli(api: api, sporcu: _s, koyu: true)),
+            DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, 0.22, 0.55, 1], colors: [Color(0x99062028), Color(0x00062028), Color(0x22062028), Color(0xF2062028)]),
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(34)),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0, 0.22, 0.5, 1], colors: [Renk.perde.withValues(alpha: 0.5), Renk.perde.withValues(alpha: 0), Renk.perde.withValues(alpha: 0.12), Renk.perde.withValues(alpha: 0.92)]),
               ),
             ),
             SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 20),
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 62),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white), tooltip: M.geri),
@@ -354,10 +463,14 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      if (_s['jersey_no'] != null) Text('#${_s['jersey_no']}', style: TextStyle(color: Renk.vurgu, fontSize: 18, fontWeight: FontWeight.w700)),
-                      Text('${_s['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 26, letterSpacing: -0.6, fontWeight: FontWeight.w700, height: 1.15)),
-                      const SizedBox(height: 4),
-                      Text(['${_s['group_name']}', if ('${_s['position'] ?? ''}'.isNotEmpty) '${_s['position']}', if (yas != null) '$yas ${M.yas}'].join(' · '), style: const TextStyle(color: Renk.panelYazi, fontSize: 15, fontWeight: FontWeight.w600)),
+                      Text('${_s['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 28, letterSpacing: -0.8, fontWeight: FontWeight.w800, height: 1.12)),
+                      const SizedBox(height: 10),
+                      Wrap(spacing: 7, runSpacing: 7, children: [
+                        if (_s['jersey_no'] != null) _cam('#${_s['jersey_no']}', dolu: true),
+                        _cam('${_s['group_name']}'),
+                        if ('${_s['position'] ?? ''}'.isNotEmpty) _cam('${_s['position']}'),
+                        if (yas != null) _cam('$yas ${M.yas}'),
+                      ]),
                     ]),
                   ),
                 ]),
@@ -366,31 +479,43 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
           ]),
         ),
         if (_mesgul) LinearProgressIndicator(minHeight: 3, color: Renk.ana),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        // Sayılar kartı görselin alt kenarına biner.
+        Transform.translate(
+          offset: const Offset(0, -44),
+          child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Kart(
+              padding: const EdgeInsets.fromLTRB(8, 15, 8, 15),
               child: Row(children: [
-                _sayi(oran == null ? '-' : '%$oran', M.katilim),
+                Expanded(
+                  child: Column(children: [
+                    MediaQuery.withNoTextScaling(child: Halka(oran: int.tryParse('$oran'), boyut: 62, renk: katilimRengi(oran), zemin: Renk.griZemin, yaziRengi: Renk.yazi)),
+                    const SizedBox(height: 6),
+                    const Text(M.katilim, style: TextStyle(color: Renk.gri, fontSize: 12, fontWeight: FontWeight.w500)),
+                  ]),
+                ),
                 _sayi(_karne['match_count'], M.oynadigiMac),
                 if (jsonEvet(api.brans['team'])) _sayi(_karne['points'], api.bransMetni('player_score_label', M.puan)),
+                _sayi(_karne['streak'], M.seriKisa),
               ]),
             ),
             if (borc != null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Kart(
+                renk: borc > 0 ? Renk.kirmiziZemin : Renk.yesilZemin,
                 onTap: () => _ac(SporcuAidatSayfasi(api: api, sporcuId: '${_s['id']}', yonetici: widget.yonetici)),
                 child: Row(children: [
-                  Icon(borc > 0 ? Icons.error_rounded : Icons.check_circle_rounded, color: borc > 0 ? Renk.kirmizi : Renk.yesil, size: 30),
+                  Icon(borc > 0 ? Icons.account_balance_wallet_rounded : Icons.check_circle_rounded, color: borc > 0 ? Renk.kirmizi : Renk.yesil, size: 26),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(borc > 0 ? '${M.borc}: ${api.para(borc)}' : M.borcYok, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17, color: Renk.yazi))),
-                  const Text(M.aidat, style: TextStyle(color: Renk.gri)),
-                  const Icon(Icons.chevron_right_rounded, color: Renk.gri),
+                  Expanded(child: Text(borc > 0 ? '${M.borc}: ${api.para(borc)}' : M.borcYok, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: borc > 0 ? Renk.kirmizi : Renk.yesil))),
+                  Text(M.aidat, style: TextStyle(color: borc > 0 ? Renk.kirmizi : Renk.yesil, fontWeight: FontWeight.w500)),
+                  Icon(Icons.chevron_right_rounded, color: borc > 0 ? Renk.kirmizi : Renk.yesil),
                 ]),
               ),
             ],
             if (veliTel.isNotEmpty && widget.fotoYukleyebilir) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: FilledButton.icon(onPressed: () => telefonAc(context, veliTel), icon: const Icon(Icons.call_rounded), label: const FittedBox(child: Text(M.veliyiAra)))),
                 const SizedBox(width: 10),
@@ -398,40 +523,23 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
               ]),
             ],
             Baslik(M.katilimOrani, tumu: () => _ac(SporcuGecmisSayfasi(api: api, sporcu: _s))),
-            Kart(child: Row(children: [for (final d in M.yoklamaDurumlari.entries) _sayi(katilim[d.key], d.value)])),
+            _katilimKarti(katilim),
             if (maclar.isNotEmpty) ...[
               Baslik(api.bransMetni('events_label', M.maclar)),
-              for (final m in maclar)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Kart(
-                    child: Row(children: [
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${m['opponent'] ?? ''}'.isEmpty ? '${m['title']}' : '${m['opponent']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi)),
-                          Text([tarihGoster(m['match_date']), if ((int.tryParse('${m['points']}') ?? 0) > 0) '${m['points']} ${api.bransMetni('player_score_label', M.puan)}'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
-                        ]),
-                      ),
-                      const SizedBox(width: 10),
-                      if (m['our_score'] != null)
-                        Text('${m['our_score']}-${m['their_score']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: Renk.yazi))
-                      else
-                        Flexible(child: Text('${m['result_note'] ?? ''}', textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi))),
-                    ]),
-                  ),
-                ),
+              ListeKarti(girinti: 77, satirlar: [for (final m in maclar) _macSatiri(m)]),
             ],
             const Baslik(M.bilgiler),
-            Kart(
-              child: Column(children: [
-                _bilgi(M.dogumTarihi, tarihGoster(_s['birth_date'])),
-                _bilgi(M.grup, '${_s['group_name']}'),
-                _bilgi(api.bransMetni('position_label', 'Mevki'), '${_s['position'] ?? ''}'),
-                _bilgi(M.veliAdi, '${_s['guardian_name'] ?? ''}'),
-                _bilgi(M.veliTelefonu, veliTel),
-                _bilgi(M.durum, jsonEvet(_s['is_active']) ? M.aktif : M.pasif),
-              ]),
-            ),
+            ListeKarti(girinti: 67, satirlar: [
+              for (final (simge, ad, deger) in [
+                (Icons.cake_outlined, M.dogumTarihi, tarihGoster(_s['birth_date'])),
+                (Icons.groups_outlined, M.grup, '${_s['group_name']}'),
+                (bransSimgesi('${api.brans['key']}'), api.bransMetni('position_label', 'Mevki'), '${_s['position'] ?? ''}'),
+                (Icons.family_restroom_rounded, M.veliAdi, '${_s['guardian_name'] ?? ''}'),
+                (Icons.phone_outlined, M.veliTelefonu, veliTel),
+                (Icons.verified_outlined, M.durum, jsonEvet(_s['is_active']) ? M.aktif : M.pasif),
+              ])
+                if (deger.isNotEmpty) _bilgi(simge, ad, deger),
+            ]),
             if (widget.yonetici) ...[
               const SizedBox(height: 16),
               if (_s['has_account'] != null && jsonEvet(_s['is_active'])) OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50)), onPressed: _kodVer, icon: const Icon(Icons.vpn_key_outlined, size: 20), label: const Text(M.sporcuyaKod)),
@@ -439,7 +547,7 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
               TextButton.icon(style: TextButton.styleFrom(foregroundColor: Renk.kirmizi, minimumSize: const Size(64, 48)), onPressed: _verileriSil, icon: const Icon(Icons.delete_forever_rounded), label: const Text(M.veriSil)),
             ],
           ]),
-        ),
+        )),
       ]),
     ));
   }

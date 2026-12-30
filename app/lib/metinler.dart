@@ -101,6 +101,13 @@ class M {
   static const sporcu = 'sporcu';
   static const aylikKatilim = 'aylık katılım';
   static const bugunIdman = 'bugünkü idman';
+  static const bugunYoklama = 'alınan yoklama';
+  static String kadroHazir(int n) => 'Kadro hazır, $n sporcu';
+  static const veliEkraniAlt = 'Velinin gördüğünü görün';
+  static const hocaEkraniAlt = 'Hocanın gördüğünü görün';
+  static const yok = 'Yok';
+  static const gecikenKisa = 'Geciken';
+  static const seriKisa = 'üst üste';
   static const bekleyenIstek = 'bekleyen istek';
   static const bugunkuIdmanlar = 'Bugünkü idmanlar';
   static const bugunIdmanYok = 'Bugün idman yok.';
