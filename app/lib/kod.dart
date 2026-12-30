@@ -48,19 +48,26 @@ Future<void> kodGoster(BuildContext context, Api api, String ad, String kod) {
 
 /// Kulüpten alınan kodla ilk giriş: önce kod, sonra kişinin kendi belirlediği şifre.
 class KodlaGirSayfasi extends StatefulWidget {
-  const KodlaGirSayfasi({super.key, required this.api});
+  const KodlaGirSayfasi({super.key, required this.api, this.kod = ''});
   final Api api;
+  final String kod;
   @override
   State<KodlaGirSayfasi> createState() => _KodlaGirSayfasiState();
 }
 
 class _KodlaGirSayfasiState extends State<KodlaGirSayfasi> {
-  final _kod = TextEditingController();
+  late final _kod = TextEditingController(text: widget.kod);
   final _sifre = TextEditingController();
   final _tekrar = TextEditingController();
   Json _kim = {};
   bool _mesgul = false;
   String? _hata;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.kod.isNotEmpty) _ilerle();
+  }
 
   @override
   void dispose() {
@@ -122,7 +129,7 @@ class _KodlaGirSayfasiState extends State<KodlaGirSayfasi> {
                 const SizedBox(height: 2),
                 Text('${M.roller[_kim['role']] ?? ''} · ${_kim['club_name']}', style: const TextStyle(color: Renk.gri, height: 1.4)),
                 const SizedBox(height: 10),
-                Text(M.sonrakiGiris('${_kim['club_code']}', '${_kim['phone']}'), style: const TextStyle(color: Renk.yazi, height: 1.45)),
+                if ('${_kim['phone']}'.isNotEmpty) Text(M.sonrakiGiris('${_kim['club_code']}', '${_kim['phone']}'), style: const TextStyle(color: Renk.yazi, height: 1.45)),
               ]),
             ),
             const SizedBox(height: 18),

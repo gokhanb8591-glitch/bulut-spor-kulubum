@@ -17,7 +17,7 @@ function migrate(PDO $pdo): array {
             try { $pdo->exec($stmt); }
             catch (PDOException $e) {
                 // Yarım kalmış bir kurulum yeniden çalıştırıldığında var olan dizin hata sayılmaz.
-                $yinelenen = (str_starts_with($stmt, 'CREATE INDEX') || str_starts_with($stmt, 'ALTER TABLE')) && preg_match('/Duplicate|already exists/i', $e->getMessage());
+                $yinelenen = (str_starts_with($stmt, 'CREATE INDEX') || str_starts_with($stmt, 'CREATE UNIQUE INDEX') || str_starts_with($stmt, 'ALTER TABLE')) && preg_match('/Duplicate|already exists/i', $e->getMessage());
                 if (!$yinelenen) throw $e;
             }
         }

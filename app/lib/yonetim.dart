@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'form.dart';
 import 'kod.dart';
+import 'kodlar.dart';
 import 'metinler.dart';
 import 'tema.dart';
 
@@ -167,7 +168,7 @@ class UyelerSayfasi extends StatelessWidget {
       baslik: M.uyeler,
       alanlar: [
         const Alan('full_name', M.adSoyad, zorunlu: true),
-        const Alan('phone', M.telefon, zorunlu: true),
+        Alan('phone', M.telefon, zorunlu: '${ilk?['username'] ?? ''}'.isEmpty),
         const Alan('role', M.rol, tur: AlanTuru.secim, secenekler: M.roller, zorunlu: true),
         Alan('group_ids', M.yetkiliGruplar, tur: AlanTuru.cokluSecim, secenekler: gruplar),
         if (ilk == null) const Alan('password', M.ilkSifre) else const Alan('is_active', M.aktif, tur: AlanTuru.anahtar),
@@ -194,7 +195,7 @@ class UyelerSayfasi extends StatelessWidget {
       ekle: (c) => _form(c, null),
       satir: (c, s, yenile) => ListTile(
         title: Text('${s['full_name']}'),
-        subtitle: Text('${M.roller['${s['role']}'] ?? s['role']} · ${s['phone']}${jsonEvet(s['is_active']) ? '' : ' · ${M.pasif}'}'),
+        subtitle: Text([M.roller['${s['role']}'] ?? '${s['role']}', if ('${s['username'] ?? ''}'.isNotEmpty) '${s['username']}', if ('${s['phone']}'.isNotEmpty) '${s['phone']}', if (!jsonEvet(s['is_active'])) M.pasif].join(' · ')),
         leading: Avatar(api: api, id: 0, ad: '${s['full_name']}', boyut: 40),
         trailing: IconButton(
           icon: const Icon(Icons.key_rounded),
@@ -246,9 +247,14 @@ Future<bool> sporcuFormu(BuildContext context, Api api, Json? ilk) async {
     ilk: ilk ?? {'is_active': true},
     kaydet: (d) async {
       veli = '${d['guardian_name'] ?? ''}'.trim();
-      sonuc = await api.istek('athletes', method: 'POST', govde: d);
+      sonuc = await api.istek('athletes', method: 'POST', govde: {...d, 'codes': 1});
     },
   );
+  if (tamam && sonuc.containsKey('athlete_code_missing')) {
+    // Yeni eklenen çocuğun kodları hemen verilebilsin.
+    if (ilk?['id'] == null && context.mounted) await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SporcuKodlariSayfasi(api: api, sporcuId: '${sonuc['id']}')));
+    return tamam;
+  }
   if (tamam && jsonEvet(sonuc['parent_quota_full']) && context.mounted) bilgiGoster(context, M.veliHakkiDolu);
   if (tamam && sonuc['parent_login_code'] != null && context.mounted) {
     await kodGoster(context, api, veli.isEmpty ? M.roller['parent']! : veli, '${sonuc['parent_login_code']}');

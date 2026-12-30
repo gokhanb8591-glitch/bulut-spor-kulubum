@@ -185,7 +185,7 @@ function r_club_logo(array $u): array { return photo_response($u, (string)q('SEL
 /** Hesabı kapatır ve kimliksizleştirir. */
 function erase_user(int $club, int $id, string $name): void {
     foreach (['login_codes', 'auth_tokens', 'notifications'] as $t) q("DELETE FROM $t WHERE club_id=? AND user_id=?", [$club, $id]);
-    q("UPDATE users SET full_name=?,phone=?,password_hash='',is_active=0 WHERE club_id=? AND id=?", [$name, "silindi-$id", $club, $id]);
+    q("UPDATE users SET full_name=?,phone=?,username=NULL,email=NULL,email_verified_at=NULL,password_hash='',is_active=0 WHERE club_id=? AND id=?", [$name, "x$id", $club, $id]);
 }
 /**
  * Sporcunun kişisel bilgilerini geri dönüşsüz siler: ad, doğum tarihi, veli bilgisi, fotoğraf, yoklama notları.
@@ -197,19 +197,20 @@ function r_athlete_erase(array $u, array $b): array {
     if (trim((string)($b['confirm_name'] ?? '')) !== $a['full_name']) fail('Onay için sporcunun adını aynen yazın.');
     tx(function () use ($u, $a) {
         $c = $u['club_id']; $id = (int)$a['id'];
-        q("UPDATE athletes SET full_name='Silinen sporcu',birth_date='1900-01-01',guardian_name='',guardian_phone='',parent_user_id=NULL,user_id=NULL,photo_path=NULL,jersey_no=NULL,position='',is_active=0,deleted_at=? WHERE club_id=? AND id=?", [now(), $c, $id]);
+        q("UPDATE athletes SET full_name='Silinen sporcu',birth_date='1900-01-01',guardian_name='',guardian_phone='',parent_user_id=NULL,parent2_user_id=NULL,user_id=NULL,photo_path=NULL,jersey_no=NULL,position='',is_active=0,deleted_at=? WHERE club_id=? AND id=?", [now(), $c, $id]);
         q("UPDATE attendance SET note='' WHERE club_id=? AND athlete_id=?", [$c, $id]);
         q("UPDATE dues_charges SET note='' WHERE club_id=? AND athlete_id=?", [$c, $id]);
         q("UPDATE dues_payments SET note='' WHERE club_id=? AND charge_id IN (SELECT id FROM dues_charges WHERE club_id=? AND athlete_id=?)", [$c, $c, $id]);
         q('DELETE FROM dues_exemptions WHERE club_id=? AND athlete_id=?', [$c, $id]);
         q('DELETE FROM training_replies WHERE club_id=? AND athlete_id=?', [$c, $id]);
+        q('DELETE FROM email_checks WHERE club_id=? AND code_id IN (SELECT id FROM member_codes WHERE club_id=? AND athlete_id=?)', [$c, $c, $id]);
+        q('DELETE FROM member_codes WHERE club_id=? AND athlete_id=?', [$c, $id]);
         q("DELETE FROM notifications WHERE club_id=? AND kind='reply' AND ref_id=?", [$c, $id]);
         if ($a['user_id']) erase_user($c, (int)$a['user_id'], 'Silinen sporcu');
-        $p = (int)$a['parent_user_id'];
-        if ($p) {
+        foreach (array_filter([(int)$a['parent_user_id'], (int)$a['parent2_user_id']]) as $p) {
             // Bildirim metinlerinde çocuğun adı geçer.
             q("DELETE FROM notifications WHERE club_id=? AND user_id=? AND kind IN ('payment','remind','attendance') AND ref_id=?", [$c, $p, $id]);
-            $left = q('SELECT 1 FROM athletes WHERE club_id=? AND parent_user_id=?', [$c, $p])->fetchColumn();
+            $left = q('SELECT 1 FROM athletes WHERE club_id=? AND (parent_user_id=? OR parent2_user_id=?)', [$c, $p, $p])->fetchColumn();
             $pu = club_row($u, 'users', $p);
             if (!$left && $pu['role'] === 'parent') erase_user($c, $p, 'Silinen veli');
         }

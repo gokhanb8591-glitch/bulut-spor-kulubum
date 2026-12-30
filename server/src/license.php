@@ -16,13 +16,14 @@ function license_sports(int $clubId): array {
     return $out;
 }
 /**
- * Branş başına giriş hakkı kullanan aktif hesaplar. Veli ve sporcu, aktif sporcu kaydı üzerinden; hoca, yetkili grupları üzerinden sayılır.
+ * Branş başına kullanılan giriş hakkı. Veli, aktif çocuğu olan hesap; sporcu, kodu ya da hesabı olan aktif çocuk; hoca, yetkili grubu olan hesaptır.
+ * Pasife düşen ya da ayrılan çocuğun hakkı kulübe geri döner.
  * İki branşta yeri olan kişi iki branşta da sayılır. "members" yalnız bilgi içindir: kayıtlı aktif sporcu sayısı.
  */
 function license_usage(int $clubId): array {
     $say = fn(string $sql) => q($sql, [$clubId])->fetchAll(PDO::FETCH_KEY_PAIR);
-    $of = fn(string $col, string $rol) => $say("SELECT g.sport,COUNT(DISTINCT u.id) FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id JOIN users u ON u.club_id=a.club_id AND u.id=a.$col WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND u.is_active=1 AND u.role='$rol' GROUP BY g.sport");
-    $n = ['parent' => $of('parent_user_id', 'parent'), 'athlete' => $of('user_id', 'athlete'),
+    $n = ['parent' => $say("SELECT g.sport,COUNT(DISTINCT u.id) FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id JOIN users u ON u.club_id=a.club_id AND u.id IN (a.parent_user_id,a.parent2_user_id) WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND u.is_active=1 AND u.role='parent' GROUP BY g.sport"),
+        'athlete' => $say("SELECT g.sport,COUNT(*) FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND (EXISTS (SELECT 1 FROM users u WHERE u.club_id=a.club_id AND u.id=a.user_id AND u.is_active=1) OR EXISTS (SELECT 1 FROM member_codes m WHERE m.club_id=a.club_id AND m.athlete_id=a.id AND m.kind='athlete')) GROUP BY g.sport"),
         'coach' => $say("SELECT g.sport,COUNT(DISTINCT u.id) FROM coach_groups c JOIN club_groups g ON g.club_id=c.club_id AND g.id=c.group_id JOIN users u ON u.club_id=c.club_id AND u.id=c.user_id WHERE c.club_id=? AND u.is_active=1 AND u.role='coach' GROUP BY g.sport"),
         'members' => $say('SELECT g.sport,COUNT(*) FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL GROUP BY g.sport')];
     $out = [];
@@ -122,8 +123,9 @@ function license_error(int $clubId): ?string {
     return null;
 }
 
-/** Veli çocuklarını, sporcu kendini görür: sporcu tablosunda hangi sütunun bu kişiyi gösterdiği. */
-function own_col(array $u): string { return $u['role'] === 'athlete' ? 'a.user_id' : 'a.parent_user_id'; }
+/** Veli çocuklarını, sporcu kendini görür: sorguda (a = athletes) ve okunmuş satırda bu kişinin çocuğu mu. */
+function own_sql(array $u): string { $id = (int)$u['id']; return $u['role'] === 'athlete' ? "a.user_id=$id" : "(a.parent_user_id=$id OR a.parent2_user_id=$id)"; }
+function is_own(array $u, array $a): bool { return in_array($u['id'], $u['role'] === 'athlete' ? [(int)$a['user_id']] : [(int)$a['parent_user_id'], (int)$a['parent2_user_id']], true); }
 function is_family(array $u): bool { return in_array($u['role'], ['parent', 'athlete'], true); }
 
 // ---- Bakılan branş ve erişilebilir gruplar ------------------------------------------
@@ -133,8 +135,8 @@ function user_sports(array $u): array {
     $lic = array_keys(license_sports($u['club_id']));
     if ($u['role'] === 'admin') return $lic;
     $sql = $u['role'] === 'coach' ? 'SELECT DISTINCT g.sport FROM coach_groups c JOIN club_groups g ON g.club_id=c.club_id AND g.id=c.group_id WHERE c.club_id=? AND c.user_id=?'
-        : 'SELECT DISTINCT g.sport FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND ' . own_col($u) . '=? AND a.deleted_at IS NULL ORDER BY g.sport';
-    return array_values(array_intersect($lic, q($sql, [$u['club_id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN)));
+        : 'SELECT DISTINCT g.sport FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND ' . own_sql($u) . ' AND a.deleted_at IS NULL ORDER BY g.sport';
+    return array_values(array_intersect($lic, q($sql, $u['role'] === 'coach' ? [$u['club_id'], $u['id']] : [$u['club_id']])->fetchAll(PDO::FETCH_COLUMN)));
 }
 /** Oturumda seçilen branş; seçilmemişse ya da yetkisi kalkmışsa kulübün ana branşı, o da yoksa ilk yetkili branş. */
 function active_sport(array $u, ?string $chosen): string {

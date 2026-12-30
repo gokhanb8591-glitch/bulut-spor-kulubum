@@ -25,6 +25,7 @@ PHP sürümü 8.1'den eskiyse cPanel > "Select PHP Version" (ya da "MultiPHP Man
 - **Yeni kulüp:** kulübü ve yöneticisini açar.
 - **Kulüp lisansı:** kulübün hangi branşları kullanacağını ve her branşta kaç veli, sporcu ve hocanın giriş yapabileceğini belirler. İşaretlenmeyen branşa kulüp ulaşamaz; kayıtları silinmez.
 - **Yönetici şifresini unuttu:** yöneticiye tek kullanımlık giriş kodu verir.
+- **Doğrulama e-postası:** velilere giden doğrulama kodlarını gönderecek adres. cPanel > "Email Accounts" bölümünde bir adres açın, bilgilerini yazın ve deneme e-postası gönderin. E-posta gitmezse veliler kodlarıyla kaydolamaz.
 - **WebFabrik lisans paneli:** panel hazır olduğunda verdiği anahtar buraya yazılır, yetkiler bundan sonra panelden gelir.
 
 İşiniz bitince sayfanın altındaki "Sayfayı kilitle" düğmesine basın.

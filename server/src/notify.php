@@ -15,8 +15,8 @@ function group_coaches(array $u, int $group): array {
 }
 /** Grubun velileri ve kendi hesabı olan sporcuları. */
 function group_parents(array $u, int $group): array {
-    $rows = q('SELECT parent_user_id,user_id FROM athletes WHERE club_id=? AND group_id=? AND is_active=1', [$u['club_id'], $group])->fetchAll();
-    return array_values(array_unique(array_filter([...array_column($rows, 'parent_user_id'), ...array_column($rows, 'user_id')])));
+    $rows = q('SELECT parent_user_id,parent2_user_id,user_id FROM athletes WHERE club_id=? AND group_id=? AND is_active=1', [$u['club_id'], $group])->fetchAll();
+    return array_values(array_unique(array_filter([...array_column($rows, 'parent_user_id'), ...array_column($rows, 'parent2_user_id'), ...array_column($rows, 'user_id')])));
 }
 /** Grubun velileri, hocaları ve yöneticiler. */
 function group_audience(array $u, int $group): array { return array_merge(group_parents($u, $group), group_coaches($u, $group), club_admins($u)); }

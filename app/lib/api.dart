@@ -36,6 +36,7 @@ class Api {
   static const _sunucuKey = 'bsk_sunucu_v1';
   static const _kodKey = 'bsk_kulup_kodu_v1';
   static const _telefonKey = 'bsk_telefon_v1';
+  static const _adKey = 'bsk_kullanici_v1';
   String? _anahtar;
   String sunucu = Ayarlar.varsayilanSunucu;
   bool get girisli => _anahtar != null;
@@ -70,6 +71,9 @@ class Api {
     if (taban == null) return '';
     return taban.replace(queryParameters: {'r': yol, 'id': '$id', 'v': '$surum'}).toString();
   }
+
+  /// QR kodun açtığı sayfa. Kod adresin # kısmındadır, sunucu kayıtlarına düşmez.
+  String kodAdresi(String kod) => sunucu.endsWith('/api.php') ? '${sunucu.substring(0, sunucu.length - 7)}kod.html#$kod' : '';
 
   Future<void> yukle() async {
     _anahtar = await _depo.read(key: _anahtarKey);
@@ -123,7 +127,7 @@ class Api {
       if (yanit.statusCode < 200 || yanit.statusCode >= 300 || zarf['success'] != true) {
         if (yanit.statusCode == 401 && onizleme) {
           onizlemeBitir();
-        } else if (yanit.statusCode == 401 && yol != 'login' && yol != 'login-code') {
+        } else if (yanit.statusCode == 401 && yol != 'login' && yol != 'login-code' && !yol.startsWith('code/')) {
           _anahtar = null;
           await _depo.delete(key: _anahtarKey);
           oturumDegisti.add(null);
@@ -159,12 +163,34 @@ class Api {
     await _oturumAc(veri, kulupKodu.trim(), telefon.trim());
   }
 
+  // Çocuğa ait üye kodları
+  Future<String> sonKullanici() async => await _depo.read(key: _adKey) ?? '';
+  Future<Json> uyeKoduSor(String kod) => istek('code/check', method: 'POST', govde: {'code': kod});
+
+  /// Kayıt ya da hesabı geri alma isteği. Sporcuda hesap hemen açılırsa oturum da açılır.
+  Future<Json> uyeKoduBasla(Json govde) async {
+    final veri = await istek('code/start', method: 'POST', govde: govde);
+    if (veri['auth'] != null) await _uyeOturumu(veri);
+    return veri;
+  }
+
+  Future<void> uyeKoduBitir(Json govde) async => _uyeOturumu(await istek('code/confirm', method: 'POST', govde: govde));
+  Future<void> kullaniciGiris(String ad, String sifre) async => _uyeOturumu({...await istek('login', method: 'POST', govde: {'username': ad.trim(), 'password': sifre}), 'username': ad.trim()});
+  Future<void> _uyeOturumu(Json veri) async {
+    await _depo.write(key: _adKey, value: '${veri['username'] ?? ''}');
+    await _anahtarYaz(veri);
+  }
+
   Future<void> _oturumAc(Json veri, String kulupKodu, String telefon) async {
+    await _depo.write(key: _kodKey, value: kulupKodu);
+    await _depo.write(key: _telefonKey, value: telefon);
+    await _anahtarYaz(veri);
+  }
+
+  Future<void> _anahtarYaz(Json veri) async {
     final anahtar = jsonHarita(veri['auth'])['access_token']?.toString() ?? '';
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(anahtar)) throw const ApiHatasi(M.gecersizYanit);
     await _depo.write(key: _anahtarKey, value: anahtar);
-    await _depo.write(key: _kodKey, value: kulupKodu);
-    await _depo.write(key: _telefonKey, value: telefon);
     _anahtar = anahtar;
     oturumDegisti.add(null);
   }

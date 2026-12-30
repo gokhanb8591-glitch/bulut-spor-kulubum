@@ -43,7 +43,7 @@ function r_passive(array $u): array {
     need_role($u, 'admin');
     $c = q('SELECT passive_auto,passive_after_days,passive_changed_at FROM clubs WHERE id=?', [$u['club_id']])->fetch();
     $args = [$u['club_id'], $u['club_id']]; $view = group_filter_sql($u, 'a.group_id', $args, true);
-    $rows = q('SELECT a.id,a.full_name,a.photo_path,a.jersey_no,a.guardian_name,a.guardian_phone,a.parent_user_id,a.passive_since,a.passive_reason,g.name group_name,g.sport,COALESCE(d.months,0) months,COALESCE(d.debt,0) debt
+    $rows = q('SELECT a.id,a.full_name,a.photo_path,a.jersey_no,a.guardian_name,a.guardian_phone,COALESCE(a.parent_user_id,a.parent2_user_id) parent_user_id,a.passive_since,a.passive_reason,g.name group_name,g.sport,COALESCE(d.months,0) months,COALESCE(d.debt,0) debt
                FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id
                LEFT JOIN (SELECT x.athlete_id,COUNT(*) months,SUM(x.k) debt FROM (SELECT c.athlete_id,c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c WHERE c.club_id=?) x WHERE x.k>0 GROUP BY x.athlete_id) d ON d.athlete_id=a.id
                WHERE a.club_id=? AND a.is_active=0 AND a.deleted_at IS NULL' . $view . ' ORDER BY a.passive_since IS NULL,a.passive_since DESC,a.full_name', $args)->fetchAll();

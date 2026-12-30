@@ -5,6 +5,7 @@ import 'api.dart';
 import 'haberler.dart';
 import 'maclar.dart';
 import 'metinler.dart';
+import 'kodlar.dart';
 import 'pasif.dart';
 import 'sporcu_yoklama.dart';
 import 'takvim.dart';
@@ -30,6 +31,7 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
     'training': (Icons.event_busy_rounded, Renk.kirmizi),
     'reply': (Icons.event_busy_rounded, Color(0xFFC77700)),
     'correction': (Icons.rule_rounded, Renk.mavi),
+    'member': (Icons.how_to_reg_rounded, Renk.yesil),
     'passive': (Icons.person_off_rounded, Renk.kirmizi),
   };
 
@@ -54,6 +56,7 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
       'reply' || 'attendance' => SporcuGecmisSayfasi(api: widget.api, sporcu: {'id': b['ref_id']}),
       'training' => TakvimSayfasi(api: widget.api, rol: widget.rol),
       'dues' when widget.rol == 'parent' => VeliAidatSayfasi(api: widget.api),
+      'member' when widget.rol == 'admin' => SporcuKodlariSayfasi(api: widget.api, sporcuId: '${b['ref_id']}'),
       'passive' when widget.rol == 'admin' => PasifSayfasi(api: widget.api),
       'correction' when widget.rol == 'admin' => DuzeltmelerSayfasi(api: widget.api),
       _ => null,

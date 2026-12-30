@@ -9,12 +9,14 @@ import 'api.dart';
 import 'form.dart';
 import 'grafik.dart';
 import 'kod.dart';
+import 'kodlar.dart';
 import 'maclar.dart';
 import 'metinler.dart';
 import 'paylas.dart';
 import 'sporcu_yoklama.dart';
 import 'tema.dart';
 import 'yonetim.dart';
+import 'yukle.dart';
 
 /// Kadro: grup sekmeleri ve fotoğraflı sporcu kartları.
 class KadroSayfasi extends StatefulWidget {
@@ -40,7 +42,7 @@ class _KadroSayfasiState extends State<KadroSayfasi> with Yukleyici {
 
   Future<void> _ekle() async {
     try {
-      if (await sporcuFormu(context, widget.api, {'is_active': true, if (_grup.isNotEmpty) 'group_id': _grup}) && mounted) await yukle();
+      await git(SporcuEkleSayfasi(api: widget.api, grup: _grup));
     } catch (e) {
       if (mounted) bilgiGoster(context, e.toString());
     }
@@ -211,6 +213,18 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
 
   /// Sporcunun kendi hesabı yoksa telefonuyla açar, varsa yeni kod verir.
   Future<void> _kodVer() async {
+    // Yeni sunucuda çocuğun üç kodu ayrı sayfadadır.
+    try {
+      await widget.api.istek('codes', sorgu: {'athlete_id': '${_s['id']}'});
+      if (mounted) await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SporcuKodlariSayfasi(api: widget.api, sporcuId: '${_s['id']}')));
+      return;
+    } on ApiHatasi catch (e) {
+      if (e.durum != 404) {
+        if (mounted) bilgiGoster(context, e.mesaj);
+        return;
+      }
+    }
+    if (!mounted) return;
     Json sonuc = {};
     try {
       if (jsonEvet(_s['has_account'])) {
@@ -542,7 +556,7 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
             ]),
             if (widget.yonetici) ...[
               const SizedBox(height: 16),
-              if (_s['has_account'] != null && jsonEvet(_s['is_active'])) OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50)), onPressed: _kodVer, icon: const Icon(Icons.vpn_key_outlined, size: 20), label: const Text(M.sporcuyaKod)),
+              if (_s['has_account'] != null && jsonEvet(_s['is_active'])) OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50)), onPressed: _kodVer, icon: const Icon(Icons.vpn_key_outlined, size: 20), label: const Text(M.uyeKodlariAlt)),
               const SizedBox(height: 6),
               TextButton.icon(style: TextButton.styleFrom(foregroundColor: Renk.kirmizi, minimumSize: const Size(64, 48)), onPressed: _verileriSil, icon: const Icon(Icons.delete_forever_rounded), label: const Text(M.veriSil)),
             ],

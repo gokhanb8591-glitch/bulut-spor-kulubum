@@ -11,7 +11,7 @@ import 'ayarlar.dart';
 import 'bildirimler.dart';
 import 'brans.dart';
 import 'form.dart';
-import 'kod.dart';
+import 'giris.dart';
 import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
@@ -89,140 +89,7 @@ class _UygulamaState extends State<Uygulama> {
       builder: (_, c) => AnnotatedRegion<SystemUiOverlayStyle>(value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.white, systemNavigationBarIconBrightness: Brightness.dark), child: c!),
       home: widget.api.girisli
           ? Kabuk(key: ValueKey('ana_$_oturum'), api: widget.api, renkDegisti: (c) => setState(() => _renk = c))
-          : GirisSayfasi(key: const ValueKey('giris'), api: widget.api),
-    );
-  }
-}
-
-class GirisSayfasi extends StatefulWidget {
-  const GirisSayfasi({super.key, required this.api});
-  final Api api;
-  @override
-  State<GirisSayfasi> createState() => _GirisSayfasiState();
-}
-
-class _GirisSayfasiState extends State<GirisSayfasi> {
-  final _kod = TextEditingController();
-  final _telefon = TextEditingController();
-  final _sifre = TextEditingController();
-  bool _mesgul = false;
-  String? _hata;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.api.sonGiris().then((s) {
-      if (!mounted || _kod.text.isNotEmpty || _telefon.text.isNotEmpty) return;
-      _kod.text = s.$1;
-      _telefon.text = s.$2;
-    }).catchError((_) {});
-  }
-
-  void _unuttum() => showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(title: const Text(M.sifremiUnuttum), content: const Text(M.unuttumAciklama, style: TextStyle(height: 1.45)), actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(M.tamam))]),
-      );
-
-  @override
-  void dispose() {
-    _kod.dispose();
-    _telefon.dispose();
-    _sifre.dispose();
-    super.dispose();
-  }
-
-  Future<void> _gir() async {
-    setState(() {
-      _mesgul = true;
-      _hata = null;
-    });
-    try {
-      await widget.api.giris(_kod.text, _telefon.text, _sifre.text);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _mesgul = false;
-          _hata = e.toString();
-        });
-      }
-    }
-  }
-
-  Future<void> _sunucu() async {
-    await formAc(
-      context,
-      baslik: M.sunucuAyari,
-      alanlar: const [Alan('adres', M.sunucuAdresi, zorunlu: true)],
-      ilk: {'adres': widget.api.sunucu},
-      kaydet: (d) => widget.api.sunucuAyarla('${d['adres']}'),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        body: LayoutBuilder(
-          builder: (_, o) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: o.maxHeight),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Container(
-                  height: 300,
-                  decoration: BoxDecoration(borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)), gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Renk.gecis)),
-                  child: CustomPaint(
-                    painter: BransDeseni('football'),
-                    child: SafeArea(
-                      bottom: false,
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28), boxShadow: const [BoxShadow(color: Color(0x33101828), blurRadius: 24, offset: Offset(0, 10))]),
-                          child: Image.asset('assets/logo.png', width: 84, height: 84),
-                        ),
-                        const SizedBox(height: 18),
-                        const Text(Ayarlar.uygulamaAdi, textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 23, letterSpacing: -0.5, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 4),
-                        const Text(M.girisAlt, textAlign: TextAlign.center, style: TextStyle(color: Renk.panelYazi, fontSize: 13.5)),
-                      ]),
-                    ),
-                  ),
-                ),
-                Center(
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      TextField(controller: _kod, autocorrect: false, decoration: const InputDecoration(labelText: M.kulupKodu, prefixIcon: Icon(Icons.shield_outlined, size: 21))),
-                      const SizedBox(height: 12),
-                      TextField(controller: _telefon, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: M.telefon, prefixIcon: Icon(Icons.phone_outlined, size: 21))),
-                      const SizedBox(height: 12),
-                      TextField(controller: _sifre, obscureText: true, onSubmitted: (_) => _gir(), decoration: const InputDecoration(labelText: M.sifre, prefixIcon: Icon(Icons.lock_outline_rounded, size: 21))),
-                      if (_hata != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_hata!, style: const TextStyle(color: Renk.kirmizi, fontWeight: FontWeight.w500))),
-                      const SizedBox(height: 20),
-                      FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(64, 54)), onPressed: _mesgul ? null : _gir, child: Text(_mesgul ? '…' : M.girisYap)),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 54)),
-                        onPressed: _mesgul ? null : () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => KodlaGirSayfasi(api: widget.api))),
-                        icon: const Icon(Icons.vpn_key_outlined, size: 20),
-                        label: const Text(M.kodumVar),
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(alignment: WrapAlignment.spaceBetween, children: [
-                        TextButton(onPressed: _unuttum, child: const Text(M.sifremiUnuttum, style: TextStyle(color: Renk.gri))),
-                        TextButton(onPressed: _mesgul ? null : _sunucu, child: const Text(M.sunucuAyari, style: TextStyle(color: Renk.gri))),
-                      ]),
-                    ]),
-                  ),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      ),
+          : HesapSecSayfasi(key: const ValueKey('giris'), api: widget.api),
     );
   }
 }
@@ -484,7 +351,7 @@ class DahaSayfasi extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${ben['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, height: 1.2, letterSpacing: -0.4, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
-                  Text([M.roller[rol] ?? rol, if ('${ben['phone'] ?? ''}'.isNotEmpty) '${ben['phone']}'].join(' · '), style: const TextStyle(color: Renk.panelYazi, fontSize: 13, fontWeight: FontWeight.w500)),
+                  Text([M.roller[rol] ?? rol, if ('${ben['username'] ?? ''}'.isNotEmpty) '${ben['username']}' else if ('${ben['phone'] ?? ''}'.isNotEmpty) '${ben['phone']}'].join(' · '), style: const TextStyle(color: Renk.panelYazi, fontSize: 13, fontWeight: FontWeight.w500)),
                   Text('${kulup['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.panelYazi, fontSize: 13)),
                 ]),
               ),
@@ -533,13 +400,34 @@ class _CocuklarimState extends State<_Cocuklarim> with Yukleyici {
   @override
   Future<Json> getir() => widget.api.istek('athletes');
 
+  Future<void> _ekle() async {
+    if (await cocukEkle(context, widget.api) && mounted) await yukle();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cocuklar = jsonSatirlar(veri['rows']);
-    if (cocuklar.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Baslik(M.cocuklarim),
       ListeKarti(girinti: 74, satirlar: [
+        if (!widget.api.onizleme)
+          InkWell(
+            onTap: _ekle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+              child: Row(children: [
+                const SimgeRozeti(Icons.person_add_alt_1_rounded, boyut: 46),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(M.cocukEkle, style: TextStyle(color: Renk.yazi, fontSize: 15, fontWeight: FontWeight.w600)),
+                    SizedBox(height: 2),
+                    Text(M.cocukEkleAlt, style: TextStyle(color: Renk.gri, fontSize: 12.5, height: 1.35)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
         for (final c in cocuklar)
           InkWell(
             onTap: () => widget.ac(SporcuDetaySayfasi(api: widget.api, sporcu: c, yonetici: false, fotoYukleyebilir: false)),

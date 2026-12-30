@@ -19,10 +19,11 @@ function r_login_code(array $b): array {
     $ip = 'kod:' . (string)($_SERVER['REMOTE_ADDR'] ?? '-'); $since = date('Y-m-d H:i:s', time() - 900);
     if ((int)q('SELECT COUNT(*) FROM login_attempts WHERE login_key=? AND created_at>?', [$ip, $since])->fetchColumn() >= 10) fail('Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.', 429);
     $code = code_norm((string)($b['code'] ?? ''));
-    $u = strlen($code) !== 8 ? false : q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone,c.code club_code,c.name club_name FROM login_codes k JOIN users u ON u.id=k.user_id AND u.club_id=k.club_id JOIN clubs c ON c.id=k.club_id
+    $u = strlen($code) !== 8 ? false : q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone,u.username,c.code club_code,c.name club_name FROM login_codes k JOIN users u ON u.id=k.user_id AND u.club_id=k.club_id JOIN clubs c ON c.id=k.club_id
         WHERE k.code_hash=? AND k.expires_at>? AND u.is_active=1 AND c.is_active=1', [hash('sha256', $code), now()])->fetch();
+    if (!$u && strlen($code) === 8 && q('SELECT 1 FROM member_codes WHERE code=?', [$code])->fetchColumn()) fail('Bu kod için uygulamanın yeni sürümünü kurun.', 409);
     if (!$u) { q('INSERT INTO login_attempts(login_key,created_at) VALUES(?,?)', [$ip, now()]); fail('Giriş kodu hatalı ya da kullanılmış. Kulübünüzden yeni kod isteyin.', 401); }
-    $who = ['full_name' => $u['full_name'], 'role' => $u['role'], 'club_code' => $u['club_code'], 'club_name' => $u['club_name'], 'phone' => $u['phone']];
+    $who = ['full_name' => $u['full_name'], 'role' => $u['role'], 'club_code' => $u['club_code'], 'club_name' => $u['club_name'], 'phone' => str_starts_with($u['phone'], 'x') ? '' : $u['phone'], 'username' => $u['username']];
     $password = (string)($b['password'] ?? ''); if ($password === '') return $who;
     if (mb_strlen($password) < 8) fail('Şifre en az 8 karakter olmalı.');
     tx(function () use ($u, $password, $code) {
@@ -32,7 +33,7 @@ function r_login_code(array $b): array {
         q('DELETE FROM auth_tokens WHERE club_id=? AND user_id=?', [$u['club_id'], $u['id']]);
         q('DELETE FROM login_attempts WHERE login_key=?', [$u['club_code'] . ':' . $u['phone']]);
     });
-    return $who + r_login(['club_code' => $u['club_code'], 'phone' => $u['phone'], 'password' => $password]);
+    return $who + open_session($u);
 }
 
 /** Sporcunun kendi hesabı. Hesabı varsa yeni kod verir; yoksa telefonuyla açar. Aidat ve borç bilgisi sporcuya gösterilmez. */
@@ -46,6 +47,7 @@ function r_athlete_account(array $u, array $b): array {
             $phone = phone_norm(str_field($b, 'phone', 25));
             $id = create_user($u['club_id'], 'athlete', $a['full_name'], $phone, temp_password());
             q('UPDATE athletes SET user_id=? WHERE club_id=? AND id=?', [$id, $u['club_id'], $a['id']]);
+            q("UPDATE member_codes SET user_id=? WHERE club_id=? AND athlete_id=? AND kind='athlete' AND user_id IS NULL", [$id, $u['club_id'], $a['id']]);
         }
         audit($u, 'athlete.account', 'athlete', (int)$a['id']);
         return ['user_id' => $id, 'login_code' => issue_login_code($u, $id)];

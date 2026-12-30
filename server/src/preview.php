@@ -9,7 +9,7 @@ function r_preview_people(array $u): array {
     need_role($u, 'admin');
     // Yalnız bakılan branştaki veliler ve hocalar.
     $args = [$u['club_id']]; $viewA = group_filter_sql($u, 'a.group_id', $args); $kids = [];
-    foreach (q('SELECT a.parent_user_id,a.full_name FROM athletes a WHERE a.club_id=? AND a.deleted_at IS NULL AND a.is_active=1 AND a.parent_user_id IS NOT NULL' . $viewA . ' ORDER BY a.full_name', $args)->fetchAll() as $a) $kids[(int)$a['parent_user_id']][] = $a['full_name'];
+    foreach (q('SELECT a.parent_user_id,a.parent2_user_id,a.full_name FROM athletes a WHERE a.club_id=? AND a.deleted_at IS NULL AND a.is_active=1' . $viewA . ' ORDER BY a.full_name', $args)->fetchAll() as $a) foreach (['parent_user_id', 'parent2_user_id'] as $k) if ($a[$k]) $kids[(int)$a[$k]][] = $a['full_name'];
     $args = [$u['club_id']]; $viewG = group_filter_sql($u, 'g.id', $args); $groups = [];
     foreach (q('SELECT cg.user_id,g.name FROM coach_groups cg JOIN club_groups g ON g.club_id=cg.club_id AND g.id=cg.group_id WHERE cg.club_id=?' . $viewG . ' ORDER BY g.name', $args)->fetchAll() as $g) $groups[(int)$g['user_id']][] = $g['name'];
     $rows = [];

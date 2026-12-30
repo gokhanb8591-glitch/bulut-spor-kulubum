@@ -45,7 +45,7 @@ function dues_plan(array $u, string $period, bool $all = false): array {
     $clubId = $u['club_id']; $args = [$period, $clubId, $period, $period]; $licensed = group_filter_sql($u, 'a.group_id', $args, true); $view = allowed_groups($u, $all ? null : $u['sport']);
     $club = q('SELECT dues_amount,sibling_discount FROM clubs WHERE id=?', [$clubId])->fetch();
     $base = (int)round((float)$club['dues_amount'] * 100); $pct = (int)$club['sibling_discount'];
-    $rows = q('SELECT a.id,a.group_id,a.parent_user_id,a.dues_kurus,(SELECT COUNT(*) FROM dues_charges c WHERE c.club_id=a.club_id AND c.athlete_id=a.id AND c.period=?) has_charge
+    $rows = q('SELECT a.id,a.group_id,a.parent_user_id,a.parent2_user_id,a.dues_kurus,(SELECT COUNT(*) FROM dues_charges c WHERE c.club_id=a.club_id AND c.athlete_id=a.id AND c.period=?) has_charge
                FROM athletes a WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL
                AND NOT EXISTS(SELECT 1 FROM dues_exemptions e WHERE e.club_id=a.club_id AND e.athlete_id=a.id AND e.from_period<=? AND (e.to_period IS NULL OR e.to_period>=?))' . $licensed . '
                ORDER BY a.birth_date,a.id', $args)->fetchAll();
@@ -54,10 +54,10 @@ function dues_plan(array $u, string $period, bool $all = false): array {
         $amount = $a['dues_kurus'] === null ? $base : (int)$a['dues_kurus'];
         if ($amount <= 0) continue;
         $discount = 0;
-        if ($a['parent_user_id']) {
-            if (isset($seen[$a['parent_user_id']])) $discount = (int)round($amount * $pct / 100);
-            $seen[$a['parent_user_id']] = true;
-        }
+        // Velilerinden biri ortaksa kardeştir.
+        $veli = array_filter([$a['parent_user_id'], $a['parent2_user_id']]);
+        if (array_intersect_key($seen, array_flip($veli))) $discount = (int)round($amount * $pct / 100);
+        foreach ($veli as $v) $seen[$v] = true;
         if ($amount - $discount <= 0 || (int)$a['has_charge'] || !in_array((int)$a['group_id'], $view, true)) continue;
         $plan[] = ['athlete_id' => (int)$a['id'], 'parent' => $a['parent_user_id'], 'amount' => $amount - $discount, 'discount' => $discount];
     }
@@ -195,7 +195,7 @@ function r_dues_pay(array $u, array $b): array {
         $id = (int)App::$pdo->lastInsertId();
         audit($u, 'dues.pay', 'payment', $id, ['amount' => $amount]);
         $a = club_row($u, 'athletes', (int)$c['athlete_id']);
-        if ($a['parent_user_id']) notify($u, [$a['parent_user_id']], 'payment', 'Ödemeniz alındı', "{$a['full_name']} · " . tr_period($c['period']) . ' · ' . number_format($amount / 100, 2, ',', '.'), (int)$a['id']);
+        notify($u, [$a['parent_user_id'], $a['parent2_user_id']], 'payment', 'Ödemeniz alındı', "{$a['full_name']} · " . tr_period($c['period']) . ' · ' . number_format($amount / 100, 2, ',', '.'), (int)$a['id']);
         return ['id' => $id, 'remaining' => lira($left - $amount)];
     });
 }
@@ -216,7 +216,7 @@ function r_dues_pay_many(array $u, array $b): array {
             $sum += $left; $periods[] = $c['period'];
         }
         sort($periods); $a = club_row($u, 'athletes', $athlete);
-        if ($a['parent_user_id']) notify($u, [$a['parent_user_id']], 'payment', 'Ödemeniz alındı', "{$a['full_name']} · " . implode(', ', array_map('tr_period', $periods)) . ' · ' . number_format($sum / 100, 2, ',', '.'), $athlete);
+        notify($u, [$a['parent_user_id'], $a['parent2_user_id']], 'payment', 'Ödemeniz alındı', "{$a['full_name']} · " . implode(', ', array_map('tr_period', $periods)) . ' · ' . number_format($sum / 100, 2, ',', '.'), $athlete);
         return ['count' => count($ids), 'amount' => lira($sum)];
     });
 }
@@ -243,13 +243,13 @@ function r_dues_charge(array $u, array $b): array {
 function r_dues_remind(array $u, array $b): array {
     need_role($u, 'admin'); $period = period_field($b, 'period', date('Y-m'));
     $args = [$u['club_id'], $period]; $view = group_filter_sql($u, 'a.group_id', $args);
-    $rows = q('SELECT a.parent_user_id,a.id,a.full_name,c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
-               WHERE c.club_id=? AND c.period=? AND a.parent_user_id IS NOT NULL AND a.deleted_at IS NULL AND c.amount_kurus>' . PAID_SQL . $view, $args)->fetchAll();
+    $rows = q('SELECT a.parent_user_id,a.parent2_user_id,a.id,a.full_name,c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
+               WHERE c.club_id=? AND c.period=? AND (a.parent_user_id IS NOT NULL OR a.parent2_user_id IS NOT NULL) AND a.deleted_at IS NULL AND c.amount_kurus>' . PAID_SQL . $view, $args)->fetchAll();
     $n = 0;
-    foreach ($rows as $r) {
-        if (q("SELECT 1 FROM notifications WHERE club_id=? AND user_id=? AND kind='remind' AND ref_id=? AND created_at>=?", [$u['club_id'], $r['parent_user_id'], $r['id'], date('Y-m-d 00:00:00')])->fetchColumn()) continue;
-        notify($u, [$r['parent_user_id']], 'remind', 'Aidat hatırlatması', "{$r['full_name']} · " . tr_period($period) . ' · kalan ' . number_format($r['k'] / 100, 2, ',', '.'), (int)$r['id']); $n++;
-    }
+    foreach ($rows as $r) { $yeni = false; foreach (array_filter([$r['parent_user_id'], $r['parent2_user_id']]) as $veli) {
+        if (q("SELECT 1 FROM notifications WHERE club_id=? AND user_id=? AND kind='remind' AND ref_id=? AND created_at>=?", [$u['club_id'], $veli, $r['id'], date('Y-m-d 00:00:00')])->fetchColumn()) continue;
+        notify($u, [$veli], 'remind', 'Aidat hatırlatması', "{$r['full_name']} · " . tr_period($period) . ' · kalan ' . number_format($r['k'] / 100, 2, ',', '.'), (int)$r['id']); $yeni = true;
+    } if ($yeni) $n++; }
     return ['count' => $n];
 }
 

@@ -20,7 +20,7 @@ Başlıklar: `Content-Type: application/json`, `X-WF-Key: <sunucu anahtarı>` (p
 ```
 
 - `catalog`: uygulamanın tanıdığı bütün branşlar. Panel branş listesini buradan doldurur, elle yazmaz.
-- `usage[].parent`, `athlete`, `coach`: o branşta giriş hakkı kullanan aktif hesap sayısı (veli, sporcu, hoca). Sınırla karşılaştırılan ve ücretlendirilen sayılar bunlardır. İki branşta yeri olan kişi iki branşta da sayılır. Yönetici sayılmaz.
+- `usage[].parent`, `coach`: o branşta giriş hakkı kullanan aktif veli ve hoca hesabı sayısı. `athlete`: sporcu kodu üretilmiş (ya da hesabı olan) aktif çocuk sayısı; kod kullanılmasa da sayılır. Kulüpten ayrılan ya da pasife düşen çocuğun hakkı geri döner. Sınırla karşılaştırılan ve ücretlendirilen sayılar bunlardır. İki branşta yeri olan kişi iki branşta da sayılır. Yönetici sayılmaz.
 - `usage[].members`: kayıtlı aktif sporcu sayısı. Hesap açılmasa da sayılır, yalnız bilgi içindir.
 - Kişi adı, telefon ya da başka kişisel veri gönderilmez.
 
@@ -59,7 +59,7 @@ Branş başına ücret + o branşta satın alınan giriş hakları, branşlar to
 
 ## Giriş kodları
 
-Kodları panel üretmez. Kulüp yöneticisi uygulamada kişiyi eklediğinde kişiye özel, tek kullanımlık bir giriş kodu çıkar; panelin verdiği hak kadar hesap açılabilir. Panel yalnız sayıları (ör. 100 veli, 50 sporcu, 20 hoca) belirler.
+Kodları panel üretmez. Kulüp yöneticisi uygulamada çocuğu eklediğinde (elle, Excel ya da PDF ile) üç kod çıkar: 1. veli, 2. veli, sporcu. Sporcu kodu, sporcu hakkı kadar çocuğa üretilir. Veli hakkı, veli koduyla kaydolunca düşer; iki çocuğu olan veli o branşta bir hak kullanır. Her çocuğun iki velisi de kaydolabilsin diye veli hakkı genellikle sporcu hakkının iki katı verilir. Panel yalnız sayıları (ör. 100 veli, 50 sporcu, 20 hoca) belirler.
 
 ## Panel bağlanana kadar
 

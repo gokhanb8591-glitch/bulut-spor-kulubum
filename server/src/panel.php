@@ -24,7 +24,7 @@ function r_panel(array $u): array {
             'corrections' => count(r_corrections($u)['rows']),
             'attendance' => $say("SELECT COUNT(*) FROM trainings t WHERE t.club_id=? AND t.status='scheduled' AND t.training_date>=? AND t.training_date<?", [$club, date('Y-m-d', strtotime('-14 days')), $bugun], 't.group_id'),
             'dues_missing' => $d['missing'], 'over_limit' => count($d['over_limit']),
-            'no_parent' => $say('SELECT COUNT(*) FROM athletes a WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND a.parent_user_id IS NULL AND a.user_id IS NULL', [$club], 'a.group_id'),
+            'no_parent' => $say('SELECT COUNT(*) FROM athletes a WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND a.parent_user_id IS NULL AND a.parent2_user_id IS NULL AND a.user_id IS NULL', [$club], 'a.group_id'),
         ],
         'dues' => $d['summary'], 'debtors' => count(overdue_athletes($u)), 'license_warnings' => license_warnings($club),
         'balance' => r_cash($u, [])['balance']['total'],
@@ -34,6 +34,7 @@ function r_panel(array $u): array {
 const HISTORY_LABELS = [
     'athlete.account' => 'Sporcuya giriş kodu verdi', 'athlete.activate' => 'Sporcuyu yeniden aktif etti', 'athlete.erase' => 'Sporcunun verilerini sildi', 'athlete.passive_debt' => 'Aidat borcu nedeniyle pasife aldı',
     'athlete.photo' => 'Sporcu fotoğrafı yükledi', 'athlete.save' => 'Sporcuyu kaydetti', 'attendance.approve' => 'Yoklamayı onayladı', 'attendance.complete' => 'İdmanı bitirdi', 'attendance.save' => 'Yoklama kaydetti',
+    'athlete.import' => 'Listeden sporcu yükledi', 'code.fill' => 'Sporculara kod oluşturdu', 'code.recover' => 'Kodla hesabını geri aldı', 'code.reset' => 'Kodu yeniledi', 'code.use' => 'Kodla kaydoldu',
     'cash.cancel' => 'Kasa kaydını iptal etti', 'cash.save' => 'Kasaya kayıt girdi', 'club.logo' => 'Kulüp logosunu değiştirdi', 'club.passive' => 'Pasife düşme ayarını değiştirdi', 'club.save' => 'Kulüp ayarlarını kaydetti',
     'club.sport' => 'Branş değiştirdi', 'club.theme' => 'Görünümü değiştirdi', 'correction.approve' => 'Yoklama düzeltmesini onayladı', 'correction.reject' => 'Yoklama düzeltmesini reddetti', 'correction.request' => 'Yoklama düzeltmesi istedi',
     'dues.charge' => 'Aidat tutarını değiştirdi', 'dues.custom' => 'Sporcuya özel aidat belirledi', 'dues.generate' => 'Aylık aidatları oluşturdu', 'dues.no_passive' => 'Pasife düşmesin işaretini değiştirdi',
@@ -66,7 +67,7 @@ function r_teams(array $u): array {
     need_role($u, 'parent', 'athlete'); $u['all_sports'] = true; $rows = []; $bugun = date('Y-m-d');
     foreach (visible_groups($u) as $gid) {
         $g = club_row($u, 'club_groups', $gid); $s = sport_template($g['sport']);
-        $kids = q('SELECT a.id,a.full_name,a.jersey_no,a.position,a.photo_path FROM athletes a WHERE a.club_id=? AND a.group_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND ' . own_col($u) . '=? ORDER BY a.full_name', [$u['club_id'], $gid, $u['id']])->fetchAll();
+        $kids = q('SELECT a.id,a.full_name,a.jersey_no,a.position,a.photo_path FROM athletes a WHERE a.club_id=? AND a.group_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND ' . own_sql($u) . ' ORDER BY a.full_name', [$u['club_id'], $gid])->fetchAll();
         foreach ($kids as &$k) { $k['position'] = sport_position($s['positions'], $k['position']); $k['photo_v'] = photo_version($k['photo_path']); unset($k['photo_path']); }
         unset($k);
         $w = q("SELECT COUNT(*) played,SUM(CASE WHEN our_score>their_score THEN 1 ELSE 0 END) won,SUM(CASE WHEN our_score=their_score THEN 1 ELSE 0 END) drawn,SUM(CASE WHEN our_score<their_score THEN 1 ELSE 0 END) lost

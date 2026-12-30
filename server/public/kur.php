@@ -102,6 +102,18 @@ try {
                 ayar_degistir($ayarDosyasi, ['license_key' => $k] + $config);
                 return $k === '' ? 'Lisans paneli bağlantısı kapatıldı. Yetkiler bu sayfadan verilir.' : 'Lisans paneli bağlandı. Kulüplerin yetkisi artık panelden gelir.';
             })(),
+            'posta' => (function () use ($ayarDosyasi, $config) {
+                $al = fn(string $k) => trim((string)($_POST[$k] ?? '')); $kime = $al('deneme'); $port = (int)($al('posta_port') ?: 465);
+                foreach (['posta_adres', 'deneme'] as $k) if ($al($k) !== '' && !filter_var($al($k), FILTER_VALIDATE_EMAIL)) throw new ApiError('E-posta adresi geçersiz.');
+                if ($al('posta_sunucu') !== '' && (!preg_match('/^[a-z0-9.-]{3,190}$/i', $al('posta_sunucu')) || !in_array($port, [465, 587], true) || $al('posta_adres') === '')) throw new ApiError('Posta sunucusu için gönderen adres yazın; port 465 ya da 587 olmalı.');
+                $mail = $al('posta_adres') === '' ? [] : ['from' => $al('posta_adres')];
+                if ($al('posta_sunucu') !== '') $mail += ['host' => $al('posta_sunucu'), 'port' => $port, 'user' => $al('posta_adres'), 'pass' => (string)($_POST['posta_sifre'] ?? '')];
+                App::$config['mail'] = $mail;
+                if ($kime === '') throw new ApiError('Deneme e-postasının gideceği adresi yazın.');
+                if (!send_mail($kime, 'Deneme e-postası', "Bu e-posta geldiyse doğrulama kodları da ulaşır.\n")) throw new ApiError('E-posta gönderilemedi, ayar kaydedilmedi. Adresi, şifreyi ve posta sunucusunu kontrol edin.');
+                ayar_degistir($ayarDosyasi, ['mail' => $mail] + $config);
+                return "Ayar kaydedildi ve deneme e-postası gönderildi: $kime\nBirkaç dakika içinde gelmezse gereksiz (spam) klasörüne bakın.";
+            })(),
             'kilitle' => (function () use ($ayarDosyasi, $config) { ayar_degistir($ayarDosyasi, ['setup_key' => ''] + $config); return 'Sayfa kilitlendi.'; })(),
             default => kurulum_calistir($_POST),
         };
@@ -152,6 +164,8 @@ $apiAdresi = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ALANADINIZ') . rtrim(dirnam
 <button type="submit">Lisansı kaydet</button></form>
 <form method="post" autocomplete="off"><h2>Yönetici şifresini unuttu</h2><input type="hidden" name="islem" value="kod"><?= $anahtarAlani . $kodAlani ?><button type="submit">Giriş kodu ver</button></form>
 <form method="post" autocomplete="off"><h2>WebFabrik lisans paneli</h2><p class="not">Panelin verdiği anahtarı yazarsanız yetkiler panelden gelir. Boş kaydederseniz bağlantı kapanır.</p><input type="hidden" name="islem" value="panel"><?= $anahtarAlani ?><label>Panel anahtarı</label><input type="password" name="panel_anahtari"><button type="submit">Kaydet</button></form>
+<form method="post" autocomplete="off"><h2>Doğrulama e-postası</h2><p class="not">Veliler kaydolurken e-postalarına doğrulama kodu gider. cPanel &gt; Email Accounts bölümünde bir adres açın (ör. bilgi@alanadiniz) ve aşağıya yazın. Posta sunucusu genellikle mail.alanadiniz olur. Yalnız gönderen adresi yazarsanız hostun kendi gönderimi kullanılır.</p><input type="hidden" name="islem" value="posta"><?= $anahtarAlani ?>
+<label>Gönderen adres</label><input type="text" name="posta_adres" value="<?= $e($_POST['posta_adres'] ?? ($config['mail']['from'] ?? '')) ?>"><label>Posta sunucusu</label><input type="text" name="posta_sunucu" value="<?= $e($_POST['posta_sunucu'] ?? ($config['mail']['host'] ?? '')) ?>"><label>Port (465 ya da 587)</label><input type="text" inputmode="numeric" name="posta_port" value="<?= $e($_POST['posta_port'] ?? ($config['mail']['port'] ?? '465')) ?>"><label>Adresin şifresi</label><input type="password" name="posta_sifre"><label>Deneme e-postası kime gitsin?</label><input type="text" name="deneme" required value="<?= $e($_POST['deneme'] ?? '') ?>"><button type="submit">Dene ve kaydet</button></form>
 <form method="post" autocomplete="off"><h2>İşiniz bitti mi?</h2><input type="hidden" name="islem" value="kilitle"><?= $anahtarAlani ?><button type="submit">Sayfayı kilitle</button></form>
 <?php endif; ?>
 <?php endif; ?>

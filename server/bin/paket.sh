@@ -9,7 +9,7 @@ mkdir -p "$GECICI/bulut/sunucu"
 cp -r "$KOK/server/src" "$KOK/server/schema" "$KOK/server/config.sample.php" "$GECICI/bulut/sunucu/"
 # İç klasöre internetten erişim kapalı (Apache 2.4 ve 2.2 için)
 printf '<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n' > "$GECICI/bulut/sunucu/.htaccess"
-cp "$KOK/server/public/api.php" "$KOK/server/public/kur.php" "$GECICI/bulut/"
+cp "$KOK/server/public/api.php" "$KOK/server/public/kur.php" "$KOK/server/public/kod.html" "$GECICI/bulut/"
 printf "<?php\n// Sunucu kodunun yeri: bu klasörün içindeki \"sunucu\" klasörü.\nreturn __DIR__ . '/sunucu';\n" > "$GECICI/bulut/sunucu-yolu.php"
 printf 'Options -Indexes\n' > "$GECICI/bulut/.htaccess"
 cp "$KOK/KURULUM.md" "$GECICI/bulut/sunucu/KURULUM.txt"

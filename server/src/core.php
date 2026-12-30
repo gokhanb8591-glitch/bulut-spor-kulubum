@@ -72,9 +72,11 @@ final class Msg {
 
 // ---- Oturum ve yetki -------------------------------------------------------
 
+/** Telefonunu yazmadan kaydolan sporcuda ve kapatılan hesapta telefon yerine "x..." durur; hiçbir yerde gösterilmez. */
+const PHONE_SQL = "CASE WHEN phone LIKE 'x%' THEN '' ELSE phone END";
 function auth_user(?string $token): array {
     if (!$token || !preg_match('/^[a-f0-9]{64}$/', $token)) fail('Oturum açmanız gerekiyor.', 401);
-    $u = q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone,t.viewed_by,t.sport FROM auth_tokens t
+    $u = q('SELECT u.id,u.club_id,u.role,u.full_name,' . PHONE_SQL . ' phone,u.username,u.email,t.viewed_by,t.sport FROM auth_tokens t
             JOIN users u ON u.id=t.user_id AND u.club_id=t.club_id
             JOIN clubs c ON c.id=u.club_id
             WHERE t.token_hash=? AND t.expires_at>? AND u.is_active=1 AND c.is_active=1

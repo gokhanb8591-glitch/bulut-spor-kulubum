@@ -6,7 +6,7 @@ declare(strict_types=1);
 /** Okuma için görünür gruplar: yönetici ve hoca için bakılan branştaki gruplar, veli için çocuklarının yetkili branşlardaki grupları. */
 function visible_groups(array $u): array {
     if (!is_family($u)) return allowed_groups($u, !empty($u['all_sports']) ? null : $u['sport']);
-    $rows = q('SELECT DISTINCT a.group_id,g.sport FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND ' . own_col($u) . '=? AND a.is_active=1', [$u['club_id'], $u['id']])->fetchAll(PDO::FETCH_KEY_PAIR);
+    $rows = q('SELECT DISTINCT a.group_id,g.sport FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND ' . own_sql($u) . ' AND a.is_active=1', [$u['club_id']])->fetchAll(PDO::FETCH_KEY_PAIR);
     return array_map('intval', array_keys(array_intersect($rows, user_sports($u))));
 }
 function visible_filter_sql(array $u, string $column, array &$args, bool $includeNull = false): string {
@@ -36,7 +36,7 @@ function match_rows(array $u, string $where, array $whereArgs, string $order, in
     // Veli kadroda yalnız kendi çocuğunun adını görür, diğer çocukların adını görmez.
     if (is_family($u)) foreach ($rows as &$r)
         $r['my_children'] = q('SELECT a.full_name FROM match_squad s JOIN athletes a ON a.club_id=s.club_id AND a.id=s.athlete_id
-                               WHERE s.club_id=? AND s.match_id=? AND ' . own_col($u) . '=? ORDER BY a.full_name', [$u['club_id'], $r['id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN);
+                               WHERE s.club_id=? AND s.match_id=? AND ' . own_sql($u) . ' ORDER BY a.full_name', [$u['club_id'], $r['id']])->fetchAll(PDO::FETCH_COLUMN);
     return $rows;
 }
 /**
@@ -52,7 +52,7 @@ function club_fixtures(array $u, int $limit): array {
     $own = visible_groups($u);
     foreach ($rows as &$r) {
         $r['team'] = sport_template($r['sport'])['team'] ? 1 : 0; $r['own'] = in_array((int)$r['group_id'], $own, true) ? 1 : 0;
-        $r['my_children'] = $r['own'] ? q('SELECT a.full_name FROM match_squad s JOIN athletes a ON a.club_id=s.club_id AND a.id=s.athlete_id WHERE s.club_id=? AND s.match_id=? AND ' . own_col($u) . '=? ORDER BY a.full_name', [$u['club_id'], $r['id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN) : [];
+        $r['my_children'] = $r['own'] ? q('SELECT a.full_name FROM match_squad s JOIN athletes a ON a.club_id=s.club_id AND a.id=s.athlete_id WHERE s.club_id=? AND s.match_id=? AND ' . own_sql($u) . ' ORDER BY a.full_name', [$u['club_id'], $r['id']])->fetchAll(PDO::FETCH_COLUMN) : [];
     }
     return $rows;
 }
@@ -152,7 +152,7 @@ function r_match_squad(array $u, array $b): array {
         foreach (array_diff($old, $ids) as $aid) q('DELETE FROM match_squad WHERE club_id=? AND match_id=? AND athlete_id=?', [$u['club_id'], $m['id'], $aid]);
         foreach (array_diff($ids, $old) as $aid) q('INSERT INTO match_squad(club_id,match_id,athlete_id) VALUES(?,?,?)', [$u['club_id'], $m['id'], $aid]);
     });
-    foreach (array_diff($ids, $old) as $aid) if ($m['status'] === 'scheduled') { $a = club_row($u, 'athletes', $aid); if ($a['parent_user_id'] || $a['user_id']) notify($u, [$a['parent_user_id'], $a['user_id']], 'match', $a['full_name'] . ' kadroda', ($m['opponent'] ?: $m['title']) . ' · ' . tr_date($m['match_date']) . ' · ' . $m['start_time'], (int)$m['id']); }
+    foreach (array_diff($ids, $old) as $aid) if ($m['status'] === 'scheduled') { $a = club_row($u, 'athletes', $aid); notify($u, [$a['parent_user_id'], $a['parent2_user_id'], $a['user_id']], 'match', $a['full_name'] . ' kadroda', ($m['opponent'] ?: $m['title']) . ' · ' . tr_date($m['match_date']) . ' · ' . $m['start_time'], (int)$m['id']); }
     audit($u, 'match.squad', 'match', (int)$m['id'], ['count' => count($ids)]);
     return ['squad_count' => count($ids)];
 }

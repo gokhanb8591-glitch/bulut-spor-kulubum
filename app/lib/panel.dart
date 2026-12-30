@@ -10,6 +10,7 @@ import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
 import 'kasa.dart';
+import 'kodlar.dart';
 import 'maclar.dart';
 import 'metinler.dart';
 import 'pasif.dart';
@@ -18,6 +19,7 @@ import 'tema.dart';
 import 'yoklama.dart';
 import 'yoklamalar.dart';
 import 'yonetim.dart';
+import 'yukle.dart';
 
 /// Paneldeki bir iş: adı, altındaki canlı bilgi ve açtığı yer. [arama] kutuda aranınca bulunacağı diğer kelimelerdir.
 class PanelIsi {
@@ -87,6 +89,8 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
     return {
       M.sporcuUye: [
         PanelIsi(Icons.groups_rounded, api.bransMetni('roster_label', M.kadro), () => _ac(KadroSayfasi(api: api, yonetici: true)), alt: _adet('athletes', 'aktif sporcu'), arama: 'sporcu oyuncu çocuk kadro liste'),
+        PanelIsi(Icons.vpn_key_outlined, M.uyeKodlari, () => _ac(KodlarSayfasi(api: api)), alt: M.uyeKodlariAlt, arama: 'veli kodu sporcu kodu lisans qr fiş whatsapp eşleştir kalan'),
+        PanelIsi(Icons.upload_file_rounded, M.sporcuEkleBaslik, () => _ac(SporcuEkleSayfasi(api: api)), alt: 'Excel, PDF, elle', arama: 'yükle liste şablon oyuncu çocuk toplu'),
         PanelIsi(Icons.person_off_outlined, M.pasifSporcular, () => _ac(PasifSayfasi(api: api)), alt: _adet('passive', 'pasif'), arama: 'pasife düşme aktif et borç gün ayar'),
         PanelIsi(Icons.badge_outlined, M.uyeler, () => _ac(UyelerSayfasi(api: api)), alt: _adet('users', 'hesap'), arama: 'veli hoca antrenör yönetici giriş kodu şifre rol yetki'),
         PanelIsi(Icons.category_outlined, M.gruplar, () => _ac(GruplarSayfasi(api: api)), alt: _adet('groups', 'grup'), arama: 'takım yaş'),
@@ -188,7 +192,7 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
   Widget _hizli() {
     final api = widget.api;
     final isler = <(IconData, String, Future<void> Function())>[
-      (Icons.person_add_alt_1_rounded, M.sporcuEkle, () => _formla(() => sporcuFormu(context, api, null))),
+      (Icons.person_add_alt_1_rounded, M.sporcuEkle, () => _ac(SporcuEkleSayfasi(api: api))),
       (Icons.payments_rounded, M.aidatAl, () => _ac(AidatSayfasi(api: api))),
       (bransSimgesi('${api.brans['key']}'), api.bransMetni('event_label', M.mac), () => _formla(() => macFormu(context, api, null))),
       (Icons.campaign_rounded, M.haber, () => _formla(() => haberFormu(context, api, 'admin', null))),
