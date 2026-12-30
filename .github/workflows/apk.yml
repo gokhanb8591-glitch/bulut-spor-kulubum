@@ -80,7 +80,7 @@ jobs:
           EOF
       - name: APK derle
         working-directory: app
-        run: flutter build apk --release --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
       - uses: actions/upload-artifact@v4
         with:
           name: bulut-spor-kulubum-apk
