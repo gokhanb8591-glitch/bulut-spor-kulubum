@@ -475,6 +475,97 @@ class SonucKarti extends StatelessWidget {
   }
 }
 
+/// Kulübün sıradaki maçları: yana kayan kartlar, altında hangi kartta olunduğunu gösteren noktalar.
+class MacSeridi extends StatefulWidget {
+  const MacSeridi({super.key, required this.api, required this.maclar, required this.kulupAdi, required this.ac});
+  final Api api;
+  final List<Json> maclar;
+  final String kulupAdi;
+  final void Function(Json) ac;
+  @override
+  State<MacSeridi> createState() => _MacSeridiState();
+}
+
+class _MacSeridiState extends State<MacSeridi> {
+  final _kaydirma = ScrollController();
+  int _no = 0;
+
+  @override
+  void dispose() {
+    _kaydirma.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maclar = widget.maclar;
+    final tek = maclar.length == 1;
+    const ara = 12.0;
+    final en = MediaQuery.sizeOf(context).width - (tek ? 32 : 52);
+    return Column(children: [
+      NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          final sonda = n.metrics.pixels >= n.metrics.maxScrollExtent - 2;
+          final no = sonda ? maclar.length - 1 : (n.metrics.pixels / (en + ara)).round().clamp(0, maclar.length - 1);
+          if (no != _no) setState(() => _no = no);
+          return true;
+        },
+        child: SingleChildScrollView(
+          controller: _kaydirma,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          physics: _KartKartKay(en + ara),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final (i, m) in maclar.indexed) ...[
+                if (i > 0) const SizedBox(width: ara),
+                SizedBox(width: en, child: BuyukMacKarti(api: widget.api, mac: m, kulupAdi: widget.kulupAdi, onTap: m['own'] == null || jsonEvet(m['own']) ? () => widget.ac(m) : null)),
+              ],
+            ]),
+          ),
+        ),
+      ),
+      if (!tek)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: ExcludeSemantics(
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < maclar.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: i == _no ? 20 : 7,
+                  height: 7,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(color: i == _no ? Renk.ana : Renk.acik(Renk.ana, 0.72), borderRadius: BorderRadius.circular(4)),
+                ),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// Kaydırma bırakılınca en yakın kartın başında durur.
+class _KartKartKay extends ScrollPhysics {
+  const _KartKartKay(this.adim, {super.parent});
+  final double adim;
+  @override
+  _KartKartKay applyTo(ScrollPhysics? ancestor) => _KartKartKay(adim, parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+    if ((velocity <= 0 && position.pixels <= position.minScrollExtent) || (velocity >= 0 && position.pixels >= position.maxScrollExtent)) return super.createBallisticSimulation(position, velocity);
+    final hiz = toleranceFor(position);
+    final kart = position.pixels / adim + (velocity < -hiz.velocity ? -0.5 : (velocity > hiz.velocity ? 0.5 : 0));
+    final hedef = (kart.roundToDouble() * adim).clamp(position.minScrollExtent, position.maxScrollExtent);
+    return hedef == position.pixels ? null : ScrollSpringSimulation(spring, position.pixels, hedef, velocity, tolerance: hiz);
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
+}
+
 /// Yana kayan haber kartları.
 class HaberSeridi extends StatelessWidget {
   const HaberSeridi({super.key, required this.api, required this.haberler, required this.ac});

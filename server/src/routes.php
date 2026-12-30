@@ -614,7 +614,7 @@ function r_home(array $u): array {
         $out['dues'] = $d['summary'] + ['missing' => $d['missing']]; $out['license_warnings'] = license_warnings($u['club_id']);
         $out['is_demo'] = q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() === 'ornek' && (!q('SELECT 1 FROM dues_charges WHERE club_id=?', [$u['club_id']])->fetchColumn() || !q('SELECT 1 FROM training_replies WHERE club_id=?', [$u['club_id']])->fetchColumn());
     }
-    if (is_family($u)) { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); return $out; }
+    if (is_family($u)) { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); $out['club_matches'] = club_fixtures($u, 5); return $out; }
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
     $out['today'] = r_trainings($u, ['date_from' => $today, 'date_to' => $today])['rows'];
     $args = [$u['club_id'], date('Y-m-01'), $today];

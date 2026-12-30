@@ -105,6 +105,9 @@ class M {
   static String kadroHazir(int n) => 'Kadro hazır, $n sporcu';
   static const veliEkraniAlt = 'Velinin gördüğünü görün';
   static const hocaEkraniAlt = 'Hocanın gördüğünü görün';
+  static const cocugunuzunTakimi = 'Çocuğunuzun takımı';
+  static const kulubunMaclari = 'Kulübün sıradaki maçları';
+  static const kulubunYarislari = 'Kulübün sıradaki programı';
   static const yok = 'Yok';
   static const gecikenKisa = 'Geciken';
   static const seriKisa = 'üst üste';

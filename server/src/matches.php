@@ -39,6 +39,23 @@ function match_rows(array $u, string $where, array $whereArgs, string $order, in
                                WHERE s.club_id=? AND s.match_id=? AND ' . own_col($u) . '=? ORDER BY a.full_name', [$u['club_id'], $r['id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN);
     return $rows;
 }
+/**
+ * Veli ana sayfası: kulübün bütün lisanslı branşlarındaki sıradaki maçlar. Yalnız program bilgisi verilir; not ve kadro verilmez.
+ * own=1 ise maç velinin çocuğunun grubunundur ve ayrıntısı açılabilir.
+ */
+function club_fixtures(array $u, int $limit): array {
+    $sports = array_keys(license_sports($u['club_id'])); if (!$sports) return [];
+    $rows = individual_titles(q("SELECT m.id,m.group_id,g.name group_name,g.sport,m.title,m.opponent,m.is_home,m.place,m.match_date,m.start_time,m.status
+        FROM club_matches m JOIN club_groups g ON g.club_id=m.club_id AND g.id=m.group_id
+        WHERE m.club_id=? AND m.status='scheduled' AND m.match_date>=? AND g.is_active=1 AND g.sport IN (" . implode(',', array_fill(0, count($sports), '?')) . ") ORDER BY m.match_date,m.start_time,m.id LIMIT $limit",
+        [$u['club_id'], date('Y-m-d'), ...$sports])->fetchAll());
+    $own = visible_groups($u);
+    foreach ($rows as &$r) {
+        $r['team'] = sport_template($r['sport'])['team'] ? 1 : 0; $r['own'] = in_array((int)$r['group_id'], $own, true) ? 1 : 0;
+        $r['my_children'] = $r['own'] ? q('SELECT a.full_name FROM match_squad s JOIN athletes a ON a.club_id=s.club_id AND a.id=s.athlete_id WHERE s.club_id=? AND s.match_id=? AND ' . own_col($u) . '=? ORDER BY a.full_name', [$u['club_id'], $r['id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN) : [];
+    }
+    return $rows;
+}
 function r_matches(array $u, array $qy): array {
     $today = date('Y-m-d');
     if (($qy['scope'] ?? 'upcoming') === 'past')

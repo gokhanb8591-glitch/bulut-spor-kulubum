@@ -93,31 +93,6 @@ class _CocukKartiState extends State<CocukKarti> {
     );
   }
 
-  Widget _mac(Json m) {
-    final rakip = '${m['opponent'] ?? ''}';
-    final kadroda = m['my_children'] is List && (m['my_children'] as List).contains(widget.cocuk['full_name']);
-    return KartBolumu(
-      baslik: '${M.siradaki} ${widget.api.bransMetni('event_label', M.mac).toLowerCase()}',
-      simge: bransSimgesi('${widget.api.brans['key']}'),
-      onTap: () => _git(MacDetaySayfasi(api: widget.api, macId: '${m['id']}', rol: widget.api.rol, kulupAdi: '${widget.api.kulup['name']}')),
-      children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          TakvimYapragi(tarih: '${m['match_date']}', renk: Renk.koyuTuruncu),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(rakip.isEmpty ? '${m['title']}' : rakip, style: const TextStyle(fontSize: 15, letterSpacing: -0.2, height: 1.3, fontWeight: FontWeight.w600, color: Renk.yazi)),
-              BilgiSatiri(Icons.schedule_rounded, '${gunTarih(m['match_date'])} · ${m['start_time']}'),
-              if (kadroda) const BilgiSatiri(Icons.check_circle_rounded, M.kadrodaKisa, renk: Renk.yesil),
-            ]),
-          ),
-          const Icon(Icons.chevron_right_rounded, color: Renk.gri),
-        ]),
-        if ('${m['place'] ?? ''}'.isNotEmpty) SahaSatiri(ad: '${m['place']}', adres: ''),
-      ],
-    );
-  }
-
   Widget _devam(Json c) {
     final ay = jsonHarita(c['month']);
     final toplam = int.tryParse('${ay['total']}') ?? 0;
@@ -216,7 +191,6 @@ class _CocukKartiState extends State<CocukKarti> {
     final c = widget.cocuk;
     final aktif = jsonEvet(c['is_active']);
     final idman = jsonHarita(c['next_training']);
-    final mac = jsonHarita(c['next_match']);
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), boxShadow: Kart.golge),
@@ -235,11 +209,10 @@ class _CocukKartiState extends State<CocukKarti> {
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       if (!aktif) const KartBolumu(children: [BilgiSatiri(Icons.info_rounded, M.pasifNot, renk: Renk.kirmizi)]),
+                      if (widget.api.rol != 'athlete') Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 2), child: _aidat(c)),
                       if (idman.isNotEmpty) _idman(c, idman),
                       if (aktif && idman.isEmpty && c.containsKey('next_training')) const KartBolumu(children: [BilgiSatiri(Icons.event_busy_rounded, M.idmanPlanlanmadi)]),
-                      if (mac.isNotEmpty) _mac(mac),
                       if (c['month'] != null) _devam(c),
-                      if (widget.api.rol != 'athlete') Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 0), child: _aidat(c)),
                       const SizedBox(height: 4),
                       Row(children: [
                         if (aktif)

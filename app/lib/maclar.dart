@@ -9,6 +9,10 @@ import 'yonetim.dart';
 
 bool takimBransi(Api api) => jsonEvet(api.brans['team']);
 
+/// Kulübün başka branştaki maçları kendi branşıyla gösterilir.
+bool takimMaci(Api api, Json mac) => mac['team'] == null ? takimBransi(api) : jsonEvet(mac['team']);
+String macBransi(Api api, Json mac) => '${mac['sport'] ?? api.brans['key'] ?? ''}';
+
 /// "Cumartesi, 28 Ara" biçiminde tarih.
 String gunTarih(dynamic v) {
   final d = DateTime.tryParse('$v');
@@ -104,13 +108,13 @@ class MacTablosu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!takimBransi(api)) {
+    if (!takimMaci(api, mac)) {
       return Column(children: [
         Container(
           width: arma,
           height: arma,
           decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: Icon(bransSimgesi('${api.brans['key']}'), color: Renk.ana, size: arma * 0.56),
+          child: Icon(bransSimgesi(macBransi(api, mac)), color: Renk.ana, size: arma * 0.56),
         ),
         const SizedBox(height: 10),
         Text('${mac['title']}', textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 20)),
@@ -150,17 +154,19 @@ class BuyukMacKarti extends StatelessWidget {
   final Api api;
   final Json mac;
   final String kulupAdi;
-  final VoidCallback onTap;
+
+  /// Ayrıntısı açılamayan maçlarda boştur.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final tur = takimBransi(api) ? '${mac['title'] ?? ''}' : '';
+    final tur = takimMaci(api, mac) ? '${mac['title'] ?? ''}' : '';
     final kadro = int.tryParse('${mac['squad_count']}') ?? 0;
     final cocuklar = [for (final x in (mac['my_children'] is List ? mac['my_children'] as List : const [])) '$x'];
-    final alt = cocuklar.isNotEmpty ? '${cocuklar.join(', ')} ${M.kadroda}' : (kadro > 0 ? '${M.kadroAciklandi} ($kadro ${M.sporcu})' : '');
+    final alt = cocuklar.isNotEmpty ? '${cocuklar.join(', ')} ${M.kadroda}' : (kadro > 0 ? '${M.kadroAciklandi} ($kadro ${M.sporcu})' : (jsonEvet(mac['own']) ? M.cocugunuzunTakimi : ''));
     return RenkliKart(
           onTap: onTap,
-          brans: '${api.brans['key'] ?? ''}',
+          brans: macBransi(api, mac),
           child: Column(children: [
               Row(children: [
                 Expanded(
@@ -171,7 +177,7 @@ class BuyukMacKarti extends StatelessWidget {
               ]),
               const SizedBox(height: 18),
               MacTablosu(api: api, mac: mac, kulupAdi: kulupAdi),
-              if (!takimBransi(api)) Padding(padding: const EdgeInsets.only(top: 12), child: Text('${gunTarih(mac['match_date'])} · ${mac['start_time']}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600))),
+              if (!takimMaci(api, mac)) Padding(padding: const EdgeInsets.only(top: 12), child: Text('${gunTarih(mac['match_date'])} · ${mac['start_time']}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600))),
               if ('${mac['place'] ?? ''}'.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 14),

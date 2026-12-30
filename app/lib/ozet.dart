@@ -120,7 +120,8 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     final haberler = jsonSatirlar(_veri['news']);
     void macAc(Json m) => _git(MacDetaySayfasi(api: api, macId: '${m['id']}', rol: rol, kulupAdi: kulupAdi));
     final ad = '${widget.ben['full_name']}'.split(' ').first;
-    final macli = siradaki.isNotEmpty && !cocuklar.any((c) => c['next_match'] != null);
+    // Eski sunucu kulübün maç listesini göndermez; o durumda yalnız sıradaki maç görünür.
+    final kulupMaclari = !veli ? const <Json>[] : (_veri['club_matches'] is List ? jsonSatirlar(_veri['club_matches']) : [if (siradaki.isNotEmpty) siradaki]);
     final aidat = jsonHarita(_veri['dues']);
     return Column(children: [
       VitrinUstu(api: api, ad: ad, kulupAdi: kulupAdi, mesgul: _mesgul, zil: BildirimZili(sayi: int.tryParse('${_veri['unread']}') ?? 0, onPressed: () => _git(BildirimlerSayfasi(api: api, rol: rol)))),
@@ -128,10 +129,10 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
         child: RefreshIndicator(
           onRefresh: _yukle,
           child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 32), children: [
-            // Velide sıradaki maç çocuğun kartında yazar.
+            // Velide maçlar çocuğun kartının altında, yana kayan kartlardadır.
             Vitrin(
               api: api,
-              mac: macli ? siradaki : const {},
+              mac: veli ? const {} : siradaki,
               kulupAdi: kulupAdi,
               macAc: () => macAc(siradaki),
               bransDegis: widget.bransDegis,
@@ -193,16 +194,15 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
               if (!_mesgul && _hata == null && cocuklar.isEmpty) const Kart(child: Text(M.kayitYok, style: TextStyle(color: Renk.gri))),
               for (final c in cocuklar) CocukKarti(key: ValueKey('cocuk_${c['id']}'), api: api, cocuk: c, yenile: _yukle),
             ],
-            const SizedBox(height: 14),
-            _kisayollar([
-              if (!veli) (Icons.fact_check_outlined, M.yoklamalar, YoklamalarSayfasi(api: api, yonetici: yonetici)),
-              (Icons.calendar_month_outlined, M.takvim, TakvimSayfasi(api: api, rol: rol)),
-              if (!veli) (Icons.insights_rounded, M.istatistik, IstatistikSayfasi(api: api, yonetici: yonetici)),
-              if (yonetici) (Icons.account_balance_wallet_outlined, M.kasa, KasaSayfasi(api: api)),
-              if (!yonetici) (Icons.newspaper_rounded, M.haberler, HaberlerSayfasi(api: api, rol: rol)),
-              if (rol == 'parent') (Icons.payments_outlined, M.aidat, VeliAidatSayfasi(api: api)),
-              if (veli) (bransSimgesi('${api.brans['key']}'), api.bransMetni('events_label', M.maclar), MaclarSayfasi(api: api, rol: rol, kulupAdi: kulupAdi)),
-            ]),
+            if (!veli) ...[
+              const SizedBox(height: 14),
+              _kisayollar([
+                (Icons.fact_check_outlined, M.yoklamalar, YoklamalarSayfasi(api: api, yonetici: yonetici)),
+                (Icons.calendar_month_outlined, M.takvim, TakvimSayfasi(api: api, rol: rol)),
+                (Icons.insights_rounded, M.istatistik, IstatistikSayfasi(api: api, yonetici: yonetici)),
+                if (yonetici) (Icons.account_balance_wallet_outlined, M.kasa, KasaSayfasi(api: api)) else (Icons.newspaper_rounded, M.haberler, HaberlerSayfasi(api: api, rol: rol)),
+              ]),
+            ],
             if (!veli) ...[
               Baslik(M.bugunkuIdmanlar, tumu: () => _git(TakvimSayfasi(api: api, rol: rol))),
               Kart(
@@ -218,10 +218,17 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
               const Baslik(M.aidat),
               AidatOzeti(api: api, dokum: aidat, onTap: () => _git(AidatSayfasi(api: api))),
             ],
-            if (sonuncu.isNotEmpty) ...[
+            if (!veli && sonuncu.isNotEmpty) ...[
               const Baslik(M.sonSonuc),
               SonucKarti(api: api, mac: sonuncu, kulupAdi: kulupAdi, onTap: () => macAc(sonuncu)),
             ],
+            if (kulupMaclari.isNotEmpty) Baslik(kulupMaclari.any((m) => takimMaci(api, m)) ? M.kulubunMaclari : M.kulubunYarislari),
+              ]),
+            ),
+            if (kulupMaclari.isNotEmpty) MacSeridi(api: api, maclar: kulupMaclari, kulupAdi: kulupAdi, ac: macAc),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (haberler.isNotEmpty) Baslik(M.haberler, tumu: () => _git(HaberlerSayfasi(api: api, rol: rol))),
               ]),
             ),

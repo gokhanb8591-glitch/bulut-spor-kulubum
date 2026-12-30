@@ -228,6 +228,11 @@ check('veli yalnız çocuğunun grubunun maçını görür', $veliMac && !array_
 $disGrup = array_values(array_diff([$gB10, $gB12, $gB14], $velininGruplari))[0];
 $disMac = handle('POST', 'matches', [], $mac($disGrup, ['match_date' => $gunler(2)]), $B)['id'];
 check('veli başka grubun maçını açamaz', call('GET', 'match', ['id' => $disMac], [], $pB)[0] === 404);
+$km = handle('GET', 'home', [], [], $pB)['club_matches']; $dis = array_values(array_filter($km, fn($m) => (int)$m['id'] === (int)$disMac));
+check('veli ana sayfasında kulübün sıradaki en çok beş maçı, tarih sırasıyla', count($km) >= 1 && count($km) <= 5 && array_column($km, 'match_date') === (function ($x) { sort($x); return $x; })(array_column($km, 'match_date')) && min(array_column($km, 'match_date')) >= date('Y-m-d'));
+check('başka grubun maçında yalnız program bilgisi var', count($dis) === 1 && $dis[0]['own'] === 0 && $dis[0]['my_children'] === [] && !array_key_exists('note', $dis[0]) && !array_key_exists('squad_count', $dis[0]));
+check('sıradaki maçlar kendi kulübünden', !array_diff(array_column($km, 'id'), q('SELECT m.id FROM club_matches m JOIN users u ON u.club_id=m.club_id WHERE u.id=?', [handle('GET', 'me', [], [], $pB)['user']['id']])->fetchAll(PDO::FETCH_COLUMN)));
+check('yönetici ana sayfasında veli maç listesi yok', !array_key_exists('club_matches', handle('GET', 'home', [], [], $B)));
 $veliDet = handle('GET', 'match', ['id' => $veliMac[0]['id']], [], $pB);
 check('veli kadro adlarını almaz', $veliDet['roster'] === [] && array_key_exists('my_children', $veliDet['match']));
 foreach (['matches' => $mac($velininGruplari[0]), 'matches/squad' => ['id' => $mid, 'athlete_ids' => []], 'matches/result' => ['id' => $mid], 'matches/cancel' => ['id' => $mid], 'matches/delete' => ['id' => $mid], 'news' => ['title' => 'x', 'group_id' => $velininGruplari[0]]] as $r => $b)
