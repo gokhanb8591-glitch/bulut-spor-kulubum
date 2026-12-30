@@ -15,10 +15,10 @@ String buAy() => tarihYaz(DateTime.now()).substring(0, 7);
 Map<String, String> aySecenekleri({int geri = 6, int ileri = 12}) => {for (var i = -geri; i <= ileri; i++) ayKaydir(buAy(), i): ayAdi(ayKaydir(buAy(), i))};
 
 (String, Color, Color) aidatEtiketi(dynamic durum) => switch ('$durum') {
-      'paid' => (M.aidatDurumlari['paid']!, const Color(0xFFDDF5E7), const Color(0xFF176B3F)),
-      'overdue' => (M.aidatDurumlari['overdue']!, const Color(0xFFFBE0E0), const Color(0xFF9B2323)),
-      'partial' => (M.aidatDurumlari['partial']!, const Color(0xFFFFF1D6), const Color(0xFF8A5300)),
-      _ => (M.aidatDurumlari['open']!, const Color(0xFFE8EDF5), Renk.gri),
+      'paid' => (M.aidatDurumlari['paid']!, Renk.yesilZemin, Renk.yesil),
+      'overdue' => (M.aidatDurumlari['overdue']!, Renk.kirmiziZemin, Renk.kirmizi),
+      'partial' => (M.aidatDurumlari['partial']!, Renk.turuncuZemin, Renk.koyuTuruncu),
+      _ => (M.aidatDurumlari['open']!, Renk.griZemin, Renk.gri),
     };
 
 /// Tahsilat formu; tutar kalan borçla dolu gelir.
@@ -83,7 +83,7 @@ class _TopluTahsilatSayfasiState extends State<TopluTahsilatSayfasi> {
       hata: _hata,
       ustEk: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(widget.ad, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-        Text(widget.api.para(toplam), style: const TextStyle(color: Renk.turuncu, fontSize: 34, fontWeight: FontWeight.w900)),
+        Text(widget.api.para(toplam), style: TextStyle(color: Renk.vurgu, fontSize: 34, fontWeight: FontWeight.w900)),
       ]),
       alt: FilledButton.icon(onPressed: _mesgul || _secili.isEmpty ? null : _al, icon: const Icon(Icons.payments), label: Text('${M.tahsilEt} · ${widget.api.para(toplam)}')),
       cocuklar: [
@@ -96,9 +96,9 @@ class _TopluTahsilatSayfasiState extends State<TopluTahsilatSayfasi> {
               child: CheckboxListTile(
                 value: _secili.contains('${c['id']}'),
                 activeColor: Renk.ana,
-                title: Text(ayAdi('${c['period']}'), style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.lacivert)),
+                title: Text(ayAdi('${c['period']}'), style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)),
                 subtitle: Text('${M.aidatDurumlari['${c['status']}']} · ${M.sonOdeme} ${tarihGoster(c['due_date'])}'),
-                secondary: Text(widget.api.para(c['remaining']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Renk.lacivert)),
+                secondary: Text(widget.api.para(c['remaining']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Renk.yazi)),
                 onChanged: _mesgul ? null : (v) => setState(() => v == true ? _secili.add('${c['id']}') : _secili.remove('${c['id']}')),
               ),
             ),
@@ -163,7 +163,7 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${r['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
+                Text('${r['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.yazi)),
                 Text('${r['group_name']} · $alt', style: const TextStyle(color: Renk.gri, fontSize: 13)),
                 if (uyari != null) Text(uyari, style: TextStyle(color: renk, fontWeight: FontWeight.w800, fontSize: 13)),
               ]),
@@ -194,7 +194,7 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
       hata: hata,
       yenile: yukle,
       dugme: PopupMenuButton<String>(
-        icon: const Icon(Icons.more_vert, color: Colors.white),
+        icon: Icon(Icons.more_vert, color: Renk.ana),
         onSelected: _menu,
         itemBuilder: (_) => [
           const PopupMenuItem(value: 'muaf', child: Text(M.muafListesi)),
@@ -218,9 +218,9 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               FittedBox(fit: BoxFit.scaleDown, child: Text(gecici ? '-' : api.para(o['paid']), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900))),
-              Text(gecici ? '' : '${M.toplanan} · ${o['paid_count']}/${o['count']} ${M.odeyen}', style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 13)),
+              Text(gecici ? '' : '${M.toplanan} · ${o['paid_count']}/${o['count']} ${M.odeyen}', style: const TextStyle(color: Renk.panelYazi, fontSize: 13)),
               const SizedBox(height: 8),
-              Text(gecici ? '' : '${M.kalan}: ${api.para(o['remaining'])}', style: const TextStyle(color: Renk.turuncu, fontWeight: FontWeight.w800, fontSize: 15)),
+              Text(gecici ? '' : '${M.kalan}: ${api.para(o['remaining'])}', style: TextStyle(color: Renk.vurgu, fontWeight: FontWeight.w800, fontSize: 15)),
               if (!gecici && ((o['overdue_total'] as num?) ?? 0) > 0) Text('${M.gecikenToplam}: ${api.para(o['overdue_total'])}', style: const TextStyle(color: Colors.white, fontSize: 13)),
             ]),
           ),
@@ -233,11 +233,11 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Kart(
-                    renk: const Color(0xFFFBE0E0),
+                    renk: Renk.kirmiziZemin,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${asan.length} ${M.pasifOneri}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF9B2323))),
+                      Text('${asan.length} ${M.pasifOneri}', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.kirmizi)),
                       const SizedBox(height: 4),
-                      Text(asan.map((x) => '${x['full_name']} (${api.para(x['debt'])})').join(', '), style: const TextStyle(color: Renk.lacivert, fontSize: 13)),
+                      Text(asan.map((x) => '${x['full_name']} (${api.para(x['debt'])})').join(', '), style: const TextStyle(color: Renk.yazi, fontSize: 13)),
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
@@ -261,7 +261,7 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Kart(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      if (hepsi.isEmpty) const Text(M.aidatYok, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert)),
+                      if (hepsi.isEmpty) const Text(M.aidatYok, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi)),
                       if (eksik > 0) Text('$eksik ${M.sporcuyaYazilacak}', style: const TextStyle(color: Renk.gri)),
                       const SizedBox(height: 10),
                       FilledButton.icon(onPressed: mesgul ? null : _olustur, icon: const Icon(Icons.playlist_add_check), label: const Text(M.aidatOlustur)),
@@ -276,7 +276,7 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
               ],
               if (_suzgec == 'risk') ...[
                 if (risk.isEmpty) Kart(child: Text((int.tryParse('${api.kulup['passive_after_days']}') ?? 0) == 0 ? M.pasifKapali : M.riskYok, style: const TextStyle(color: Renk.gri))),
-                for (final r in risk.where(uyar)) _kisiSatiri(r, '${r['months']} ${M.ay} · ${api.para(r['debt'])}', jsonEvet(r['over']) ? M.sinirAsti : M.sinirTarihi(tarihGoster(r['passive_on'])), jsonEvet(r['over']) ? Renk.kirmizi : const Color(0xFF8A5300)),
+                for (final r in risk.where(uyar)) _kisiSatiri(r, '${r['months']} ${M.ay} · ${api.para(r['debt'])}', jsonEvet(r['over']) ? M.sinirAsti : M.sinirTarihi(tarihGoster(r['passive_on'])), jsonEvet(r['over']) ? Renk.kirmizi : Renk.koyuTuruncu),
               ],
               if (_suzgec == 'korunan') ...[
                 if (korunan.isEmpty) const Kart(child: Text(M.kuralDisiYok, style: TextStyle(color: Renk.gri, height: 1.4))),
@@ -292,12 +292,12 @@ class _AidatSayfasiState extends State<AidatSayfasi> with Yukleyici {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${r['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
+                          Text('${r['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.yazi)),
                           Text('${r['group_name']} · ${api.para(r['amount'])}', style: const TextStyle(color: Renk.gri, fontSize: 13)),
                           const SizedBox(height: 6),
                           Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                             Etiket(aidatEtiketi(r['status'])),
-                            if (r['status'] != 'paid' && r['remaining'] != r['amount']) Text('${M.kalan} ${api.para(r['remaining'])}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.lacivert)),
+                            if (r['status'] != 'paid' && r['remaining'] != r['amount']) Text('${M.kalan} ${api.para(r['remaining'])}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Renk.yazi)),
                           ]),
                         ]),
                       ),
@@ -377,7 +377,7 @@ class _SporcuAidatSayfasiState extends State<SporcuAidatSayfasi> with Yukleyici 
       dugme: !widget.yonetici || s.isEmpty
           ? null
           : PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: Colors.white),
+              icon: Icon(Icons.more_vert, color: Renk.ana),
               onSelected: (v) => v == 'pasif'
                   ? _pasifKurali(!jsonEvet(s['no_passive']))
                   : v == 'muaf'
@@ -392,8 +392,8 @@ class _SporcuAidatSayfasiState extends State<SporcuAidatSayfasi> with Yukleyici 
       ustEk: veri.isEmpty
           ? null
           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(borc > 0 ? M.borc : M.borcYok, style: const TextStyle(color: Color(0xFFDCE9F7), fontWeight: FontWeight.w600)),
-              if (borc > 0) Text(api.para(borc), style: const TextStyle(color: Renk.turuncu, fontSize: 32, fontWeight: FontWeight.w900)),
+              Text(borc > 0 ? M.borc : M.borcYok, style: const TextStyle(color: Renk.panelYazi, fontWeight: FontWeight.w600)),
+              if (borc > 0) Text(api.para(borc), style: TextStyle(color: Renk.vurgu, fontSize: 32, fontWeight: FontWeight.w900)),
               if (s['custom_amount'] != null) Text('${M.ozelTutar}: ${api.para(s['custom_amount'])}', style: const TextStyle(color: Colors.white)),
               if (jsonEvet(s['no_passive'])) const Text(M.pasifeDusmesin, style: TextStyle(color: Colors.white)),
               for (final e in jsonSatirlar(veri['exemptions'])) Text('${M.muaf}: ${muafAraligi(e)}', style: const TextStyle(color: Colors.white)),
@@ -425,7 +425,7 @@ class _SporcuAidatSayfasiState extends State<SporcuAidatSayfasi> with Yukleyici 
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(ayAdi('${c['period']}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
+                          Text(ayAdi('${c['period']}'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.yazi)),
                           Text('${api.para(c['amount'])} · ${M.sonOdeme} ${tarihGoster(c['due_date'])}', style: const TextStyle(color: Renk.gri, fontSize: 13)),
                           if ((c['discount'] as num) > 0) Text('${api.para(c['discount'])} ${M.kardesIndirimi}', style: const TextStyle(color: Renk.yesil, fontSize: 13)),
                           const SizedBox(height: 6),
@@ -442,7 +442,7 @@ class _SporcuAidatSayfasiState extends State<SporcuAidatSayfasi> with Yukleyici 
                                       },
                                 child: const Text(M.aidatAl),
                               )
-                            : Text(api.para(c['remaining']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Renk.lacivert)),
+                            : Text(api.para(c['remaining']), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Renk.yazi)),
                     ]),
                   ),
                 ),
@@ -457,7 +457,7 @@ class _SporcuAidatSayfasiState extends State<SporcuAidatSayfasi> with Yukleyici 
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(api.para(p['amount']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
+                          Text(api.para(p['amount']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.yazi)),
                           Text([tarihGoster(p['paid_on']), M.yontemler['${p['method']}'], ayAdi('${p['period']}'), if ('${p['note'] ?? ''}'.isNotEmpty) p['note']].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
                         ]),
                       ),
@@ -550,7 +550,7 @@ class _VeliAidatSayfasiState extends State<VeliAidatSayfasi> with Yukleyici {
       mesgul: mesgul,
       hata: hata,
       yenile: yukle,
-      ustEk: veri.isEmpty ? null : Text(toplam > 0 ? '${M.borc}: ${widget.api.para(toplam)}' : M.borcYok, style: TextStyle(color: toplam > 0 ? Renk.turuncu : Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
+      ustEk: veri.isEmpty ? null : Text(toplam > 0 ? '${M.borc}: ${widget.api.para(toplam)}' : M.borcYok, style: TextStyle(color: toplam > 0 ? Renk.vurgu : Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
       cocuklar: [
         if (!mesgul && hata == null && cocuklar.isEmpty) const BosDurum(simge: Icons.payments_outlined, metin: M.kayitYok),
         for (final c in cocuklar)
@@ -563,7 +563,7 @@ class _VeliAidatSayfasiState extends State<VeliAidatSayfasi> with Yukleyici {
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${c['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Renk.lacivert)),
+                    Text('${c['full_name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Renk.yazi)),
                     Text('${c['group_name']}', style: const TextStyle(color: Renk.gri)),
                     const SizedBox(height: 4),
                     Text(((c['debt'] as num?) ?? 0) > 0 ? '${M.borc}: ${widget.api.para(c['debt'])}' : M.borcYok, style: TextStyle(fontWeight: FontWeight.w800, color: ((c['debt'] as num?) ?? 0) > 0 ? Renk.kirmizi : Renk.yesil)),

@@ -65,7 +65,7 @@ class _YoklamalarSayfasiState extends State<YoklamalarSayfasi> with Yukleyici {
                   child: Row(children: [
                     Icon(simge, size: 16, color: secili ? Colors.white : renk),
                     const SizedBox(width: 4),
-                    Text(ad, style: TextStyle(color: secili ? Colors.white : Renk.lacivert, fontWeight: FontWeight.w800)),
+                    Text(ad, style: TextStyle(color: secili ? Colors.white : Renk.yazi, fontWeight: FontWeight.w800)),
                   ]),
                 ),
               ]),
@@ -94,7 +94,7 @@ class _YoklamalarSayfasiState extends State<YoklamalarSayfasi> with Yukleyici {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(13, 12, 8, 12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${t['group_name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Renk.lacivert)),
+                    Text('${t['group_name']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Renk.yazi)),
                     Text(['${t['start_time']}', if (t['venue_name'] != null) '${t['venue_name']}'].join(' · '), style: const TextStyle(color: Renk.gri, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     Row(children: [

@@ -78,7 +78,7 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
                 await _okundu();
                 if (mounted) await yukle();
               },
-              icon: const Icon(Icons.done_all, color: Colors.white),
+              icon: Icon(Icons.done_all, color: Renk.ana),
               tooltip: M.hepsiOkundu,
             ),
       cocuklar: [
@@ -87,17 +87,17 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Kart(
-              renk: jsonEvet(b['is_read']) ? Colors.white : const Color(0xFFE4F1FB),
+              renk: jsonEvet(b['is_read']) ? Colors.white : Renk.soluk,
               onTap: () => _ac(b),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Builder(builder: (_) {
                   final (simge, renk) = _simgeler['${b['kind']}'] ?? (Icons.notifications, Renk.ana);
-                  return CircleAvatar(radius: 22, backgroundColor: renk, child: Icon(simge, color: Colors.white, size: 22));
+                  return SimgeRozeti(simge, renk: renk);
                 }),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${b['title']}', style: TextStyle(fontWeight: jsonEvet(b['is_read']) ? FontWeight.w600 : FontWeight.w800, fontSize: 15, color: Renk.lacivert)),
+                    Text('${b['title']}', style: TextStyle(fontWeight: jsonEvet(b['is_read']) ? FontWeight.w600 : FontWeight.w800, fontSize: 15, color: Renk.yazi)),
                     if ('${b['body']}'.isNotEmpty) Text('${b['body']}', style: const TextStyle(color: Renk.gri, fontSize: 13)),
                     const SizedBox(height: 4),
                     Text(neZaman(b['created_at']), style: const TextStyle(color: Renk.gri, fontSize: 12)),
@@ -120,7 +120,7 @@ class BildirimZili extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
         onPressed: onPressed,
         tooltip: M.bildirimler,
-        style: IconButton.styleFrom(backgroundColor: const Color(0x24FFFFFF), minimumSize: const Size(48, 48)),
-        icon: Badge(isLabelVisible: sayi > 0, backgroundColor: Renk.turuncu, textColor: Renk.lacivert, label: Text(sayi > 99 ? '99+' : '$sayi'), child: const Icon(Icons.notifications, color: Colors.white)),
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+        icon: Badge(isLabelVisible: sayi > 0, backgroundColor: Renk.kirmizi, textColor: Colors.white, label: Text(sayi > 99 ? '99+' : '$sayi'), child: const Icon(Icons.notifications_outlined, size: 28, color: Renk.yazi)),
       );
 }

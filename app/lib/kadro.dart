@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'aidat.dart';
@@ -60,7 +61,7 @@ class _KadroSayfasiState extends State<KadroSayfasi> with Yukleyici {
             ),
             if (gruplar.length > 1) ...[
               const SizedBox(height: 10),
-              Secenekler(secenekler: {'': M.hepsi, for (final g in gruplar) '${g['id']}': '${g['name']}'}, secili: _grup, sec: (g) => setState(() => _grup = g)),
+              Secenekler(secenekler: {'': M.hepsi, for (final g in gruplar) '${g['id']}': '${g['name']}'}, secili: _grup, koyuZemin: false, sec: (g) => setState(() => _grup = g)),
             ],
           ]),
         ),
@@ -72,7 +73,7 @@ class _KadroSayfasiState extends State<KadroSayfasi> with Yukleyici {
               if (hata != null) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text(hata!, style: TextStyle(color: Theme.of(context).colorScheme.error)))),
               if (!mesgul && hata == null && liste.isEmpty) const SliverToBoxAdapter(child: BosDurum(simge: Icons.groups_outlined, metin: M.kayitYok)),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
                 sliver: SliverGrid(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 240, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 226),
                   delegate: SliverChildBuilderDelegate(
@@ -128,44 +129,43 @@ class SporcuKarti extends StatelessWidget {
     final mevki = '${s['position'] ?? ''}';
     final borclu = ((s['overdue'] as num?) ?? 0) > 0;
     return Opacity(
-      opacity: pasif ? 0.55 : 1,
-      child: Material(
-        borderRadius: BorderRadius.circular(22),
-        clipBehavior: Clip.antiAlias,
-        color: Colors.white,
-        child: Stack(fit: StackFit.expand, children: [
-          SporcuGorseli(api: api, sporcu: s),
-          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.45, 0.72, 1], colors: [Color(0x00000000), Color(0x99060D1F), Color(0xF2060D1F)]))),
-          Positioned(
-            left: 10,
-            top: 10,
-            right: 10,
-            child: Row(children: [
-              if (s['jersey_no'] != null) _rozet(Text('${s['jersey_no']}', style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w900, fontSize: 16)), Renk.turuncu),
-              const Spacer(),
-              if (oran != null)
-                _rozet(
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(width: 8, height: 8, decoration: BoxDecoration(color: katilimRengi(oran), shape: BoxShape.circle)),
-                    const SizedBox(width: 5),
-                    Text('%$oran', style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w800, fontSize: 12)),
-                  ]),
-                  Colors.white,
-                ),
+      opacity: pasif ? 0.6 : 1,
+      child: Kart(
+        onTap: onTap,
+        padding: EdgeInsets.zero,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: Stack(fit: StackFit.expand, children: [
+              SporcuGorseli(api: api, sporcu: s),
+              Positioned(
+                left: 9,
+                top: 9,
+                right: 9,
+                child: Row(children: [
+                  if (s['jersey_no'] != null) _rozet(Text('${s['jersey_no']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)), Renk.ana),
+                  const Spacer(),
+                  if (oran != null)
+                    _rozet(
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(width: 8, height: 8, decoration: BoxDecoration(color: katilimRengi(oran), shape: BoxShape.circle)),
+                        const SizedBox(width: 5),
+                        Text('%$oran', style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w800, fontSize: 12)),
+                      ]),
+                      Colors.white,
+                    ),
+                ]),
+              ),
+              if (borclu) Positioned(left: 9, bottom: 9, child: _rozet(const Text(M.borclu, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)), Renk.kirmizi)),
             ]),
           ),
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (borclu) Padding(padding: const EdgeInsets.only(bottom: 5), child: _rozet(const Text(M.borclu, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)), Renk.kirmizi)),
-              Text('${s['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16, height: 1.15)),
+              Text('${s['full_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w900, fontSize: 16, height: 1.2)),
               const SizedBox(height: 2),
-              Text(pasif ? M.pasif : [if (mevki.isNotEmpty) mevki, '${s['group_name']}'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 12, fontWeight: FontWeight.w600)),
+              Text(pasif ? M.pasif : ['${s['group_name']}', if (mevki.isNotEmpty) mevki].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Renk.ana, fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
           ),
-          Material(type: MaterialType.transparency, child: InkWell(onTap: onTap)),
         ]),
       ),
     );
@@ -259,14 +259,14 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(etiket, style: const TextStyle(color: Renk.gri)),
         const SizedBox(width: 16),
-        Expanded(child: Text(deger, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert))),
+        Expanded(child: Text(deger, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi))),
       ]),
     );
   }
 
   Widget _sayi(dynamic n, String ad) => Expanded(
         child: Column(children: [
-          Text('${n ?? '-'}', style: const TextStyle(color: Renk.lacivert, fontSize: 24, fontWeight: FontWeight.w900)),
+          Text('${n ?? '-'}', style: const TextStyle(color: Renk.yazi, fontSize: 24, fontWeight: FontWeight.w900)),
           Text(ad, textAlign: TextAlign.center, style: const TextStyle(color: Renk.gri, fontSize: 12)),
         ]),
       );
@@ -287,7 +287,9 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
     final maclar = jsonSatirlar(_karne['matches']);
     final borc = _karne['debt'] as num?;
     final veliTel = '${_s['guardian_phone'] ?? ''}';
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
       body: ListView(padding: EdgeInsets.zero, children: [
         SizedBox(
           height: 380,
@@ -296,7 +298,7 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
             const DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, 0.22, 0.55, 1], colors: [Color(0x99060D1F), Color(0x00060D1F), Color(0x22060D1F), Color(0xF2060D1F)]),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, 0.22, 0.55, 1], colors: [Color(0x99062028), Color(0x00062028), Color(0x22062028), Color(0xF2062028)]),
               ),
             ),
             SafeArea(
@@ -321,10 +323,10 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      if (_s['jersey_no'] != null) Text('#${_s['jersey_no']}', style: const TextStyle(color: Renk.turuncu, fontSize: 24, fontWeight: FontWeight.w900)),
+                      if (_s['jersey_no'] != null) Text('#${_s['jersey_no']}', style: TextStyle(color: Renk.vurgu, fontSize: 24, fontWeight: FontWeight.w900)),
                       Text('${_s['full_name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, height: 1.1)),
                       const SizedBox(height: 4),
-                      Text(['${_s['group_name']}', if ('${_s['position'] ?? ''}'.isNotEmpty) '${_s['position']}', if (yas != null) '$yas ${M.yas}'].join(' · '), style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 15, fontWeight: FontWeight.w600)),
+                      Text(['${_s['group_name']}', if ('${_s['position'] ?? ''}'.isNotEmpty) '${_s['position']}', if (yas != null) '$yas ${M.yas}'].join(' · '), style: const TextStyle(color: Renk.panelYazi, fontSize: 15, fontWeight: FontWeight.w600)),
                     ]),
                   ),
                 ]),
@@ -350,7 +352,7 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
                 child: Row(children: [
                   Icon(borc > 0 ? Icons.error : Icons.check_circle, color: borc > 0 ? Renk.kirmizi : Renk.yesil, size: 30),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(borc > 0 ? '${M.borc}: ${api.para(borc)}' : M.borcYok, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Renk.lacivert))),
+                  Expanded(child: Text(borc > 0 ? '${M.borc}: ${api.para(borc)}' : M.borcYok, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Renk.yazi))),
                   const Text(M.aidat, style: TextStyle(color: Renk.gri)),
                   const Icon(Icons.chevron_right, color: Renk.gri),
                 ]),
@@ -375,15 +377,15 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
                     child: Row(children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${m['opponent'] ?? ''}'.isEmpty ? '${m['title']}' : '${m['opponent']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.lacivert)),
+                          Text('${m['opponent'] ?? ''}'.isEmpty ? '${m['title']}' : '${m['opponent']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)),
                           Text([tarihGoster(m['match_date']), if ((int.tryParse('${m['points']}') ?? 0) > 0) '${m['points']} ${api.bransMetni('player_score_label', M.puan)}'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
                         ]),
                       ),
                       const SizedBox(width: 10),
                       if (m['our_score'] != null)
-                        Text('${m['our_score']}-${m['their_score']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Renk.lacivert))
+                        Text('${m['our_score']}-${m['their_score']}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Renk.yazi))
                       else
-                        Flexible(child: Text('${m['result_note'] ?? ''}', textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert))),
+                        Flexible(child: Text('${m['result_note'] ?? ''}', textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi))),
                     ]),
                   ),
                 ),
@@ -406,6 +408,6 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
           ]),
         ),
       ]),
-    );
+    ));
   }
 }

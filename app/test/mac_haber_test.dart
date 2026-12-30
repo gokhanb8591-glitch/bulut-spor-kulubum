@@ -12,7 +12,7 @@ void main() {
     expect(gunFarki('2026-12-25', simdi), 0);
     expect(gunFarki('2026-12-26', simdi), 1);
     expect(gunFarki('2026-12-20', simdi), -5);
-    expect(gunTarih('2026-12-26'), 'Cumartesi, 26 Ara');
+    expect(gunTarih('2026-12-26'), '26 Aralık Cumartesi');
   });
 
   test('maç sonucu bizim skora göre bulunur', () {

@@ -121,7 +121,7 @@ class _SecimKutusu extends StatelessWidget {
 }
 
 class _FormSayfasiState extends State<FormSayfasi> {
-  static const _renkler = ['#167BB2', '#121F3C', '#C62828', '#7B1E2B', '#1B7A43', '#0F3D2E', '#E06C00', '#6A3AA8', '#2A2150', '#00798C', '#222222', '#B0197E'];
+  static const _renkler = ['#167BB2', '#0A7F8B', '#0B1F6B', '#C62828', '#7B1E2B', '#1B7A43', '#0F3D2E', '#E06C00', '#6A3AA8', '#2A2150', '#00798C', '#222222', '#B0197E'];
   late final Json _d = Map<String, dynamic>.from(widget.ilk);
   bool _mesgul = false;
   String? _hata;
@@ -240,7 +240,7 @@ class _FormSayfasiState extends State<FormSayfasi> {
       case AlanTuru.renk:
         final secili = '${_d[a.ad] ?? ''}'.toUpperCase();
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(a.etiket, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert))),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(a.etiket, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi))),
           Wrap(spacing: 10, runSpacing: 10, children: [
             for (final r in {if (RegExp(r'^#[0-9A-F]{6}$').hasMatch(secili)) secili, ..._renkler})
               Semantics(
@@ -253,7 +253,7 @@ class _FormSayfasiState extends State<FormSayfasi> {
                   child: Container(
                     width: 46,
                     height: 46,
-                    decoration: BoxDecoration(color: Color(0xFF000000 | int.parse(r.substring(1), radix: 16)), shape: BoxShape.circle, border: Border.all(color: r == secili ? Renk.turuncu : const Color(0x22000000), width: r == secili ? 4 : 1)),
+                    decoration: BoxDecoration(color: Color(0xFF000000 | int.parse(r.substring(1), radix: 16)), shape: BoxShape.circle, border: Border.all(color: r == secili ? Renk.yazi : const Color(0x22000000), width: r == secili ? 4 : 1)),
                     child: r == secili ? const Icon(Icons.check, color: Colors.white) : null,
                   ),
                 ),

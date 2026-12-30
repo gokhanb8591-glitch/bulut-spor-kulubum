@@ -8,7 +8,7 @@ Spor kulüpleri için yoklama, maç programı, haber, aidat ve kasa uygulaması.
 
 ## Durum
 
-Yazılanlar: kulüp kurulumu (logo, renkler, branş), üyeler ve roller, sporcu kaydı ve kişisel verilerin silinmesi, takvim, velinin ana sayfasında çocuğun bütün bilgileri (sıradaki idman ve maç, yoklama, aidat), velinin idmana katılım yanıtı ve mazereti, yoklama, yoklama istatistikleri ve çizelgesi, maç programı (kadro, sonuç, sporcu skorları), haberler, aidat (tahsilat, birkaç ayı birlikte alma, IBAN gösterme, sınırı aşacakları görme, muafiyet, kardeş indirimi, hatırlatma), kasa ve uygulama içi bildirimler.
+Yazılanlar: kulüp kurulumu, 18 branş şablonu (terimler, mevkiler, saha çizimi, renk; `server/src/sports.php`), yüklenen logodan çıkarılan uygulama renkleri ve orijinal renge dönüş (`server/src/theme.php`, `app/lib/gorunum.dart`), üyeler ve roller, sporcu kaydı ve kişisel verilerin silinmesi, takvim, velinin ana sayfasında çocuğun bütün bilgileri (sıradaki idman ve maç, yoklama, aidat), velinin idmana katılım yanıtı ve mazereti, yoklama, yoklama istatistikleri ve çizelgesi, maç programı (kadro, sonuç, sporcu skorları), haberler, aidat (tahsilat, birkaç ayı birlikte alma, IBAN gösterme, sınırı aşacakları görme, muafiyet, kardeş indirimi, hatırlatma), kasa ve uygulama içi bildirimler.
 
 Henüz yok: makbuz, telefona anlık bildirim, idman sonrası anket.
 

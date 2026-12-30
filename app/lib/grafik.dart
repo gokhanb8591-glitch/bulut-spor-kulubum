@@ -6,10 +6,10 @@ import 'tema.dart';
 
 /// Yüzde halkası; ortasında oran yazar.
 class Halka extends StatelessWidget {
-  const Halka({super.key, required this.oran, this.boyut = 96, this.renk = Renk.turuncu, this.zemin = const Color(0x33FFFFFF), this.yaziRengi = Colors.white});
+  const Halka({super.key, required this.oran, this.boyut = 96, this.renk, this.zemin = const Color(0x33FFFFFF), this.yaziRengi = Colors.white});
   final int? oran;
   final double boyut;
-  final Color renk;
+  final Color? renk;
   final Color zemin;
   final Color yaziRengi;
   @override
@@ -18,7 +18,7 @@ class Halka extends StatelessWidget {
       width: boyut,
       height: boyut,
       child: CustomPaint(
-        painter: _HalkaCizimi((oran ?? 0) / 100, renk, zemin),
+        painter: _HalkaCizimi((oran ?? 0) / 100, renk ?? Renk.vurgu, zemin),
         child: Center(child: Text(oran == null ? '-' : '%$oran', style: TextStyle(color: yaziRengi, fontWeight: FontWeight.w900, fontSize: boyut * 0.24))),
       ),
     );
@@ -119,7 +119,7 @@ class _SutunGrafikState extends State<SutunGrafik> {
                           ),
                       ]),
                     ),
-                    Container(height: 1, color: const Color(0xFFD5DDEA)),
+                    Container(height: 1, color: Renk.cizgi),
                     const SizedBox(height: 6),
                     SizedBox(height: 16, child: (s.length - 1 - i) % adim == 0 ? FittedBox(child: Text(x.etiket, style: const TextStyle(color: Renk.gri, fontSize: 11))) : null),
                   ]),
@@ -129,7 +129,7 @@ class _SutunGrafikState extends State<SutunGrafik> {
         ]),
       ),
       const SizedBox(height: 8),
-      Text('${s[secili].etiket}: ${s[secili].aciklama}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.lacivert)),
+      Text('${s[secili].etiket}: ${s[secili].aciklama}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.yazi)),
     ]);
   }
 }
@@ -146,8 +146,8 @@ class CubukSatiri extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(ad, style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w600))),
-          Text(deger, style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w800)),
+          Expanded(child: Text(ad, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w600))),
+          Text(deger, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w800)),
         ]),
         const SizedBox(height: 5),
         ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: oran / 100, minHeight: 8, color: Renk.ana, backgroundColor: Renk.soluk)),

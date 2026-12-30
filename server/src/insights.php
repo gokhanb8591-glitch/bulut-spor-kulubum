@@ -169,8 +169,13 @@ function r_club_logo_save(array $u, array $b): array {
     $old = (string)q('SELECT logo_path FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn();
     $rel = empty($b['remove']) ? store_photo($u['club_id'], (string)($b['image_base64'] ?? ''), 512) : null;
     q('UPDATE clubs SET logo_path=? WHERE id=?', [$rel, $u['club_id']]); delete_photo($old);
+    // Uygulama logonun rengine döner; renk çıkmazsa eldeki renkler kalır, logo kaldırılırsa orijinale dönülür.
+    $colors = $rel ? logo_colors((string)@file_get_contents(upload_dir() . '/' . $rel)) : [];
+    q('UPDATE clubs SET logo_colors=? WHERE id=?', [implode(',', $colors), $u['club_id']]);
+    if ($colors) set_logo_theme($u['club_id'], $colors);
+    if (!$rel) set_logo_theme($u['club_id'], ORIGINAL_COLORS);
     audit($u, 'club.logo', 'club', $u['club_id']);
-    return ['logo_v' => photo_version($rel)];
+    return ['logo_v' => photo_version($rel), 'colors' => $colors];
 }
 function r_club_logo(array $u): array { return photo_response($u, (string)q('SELECT logo_path FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn()); }
 

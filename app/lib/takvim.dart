@@ -17,40 +17,42 @@ class IdmanKarti extends StatelessWidget {
 
   (String, Color, Color) get _etiket {
     final durum = '${idman['status']}';
-    if (durum == 'cancelled') return (M.iptal, const Color(0xFFFBE0E0), const Color(0xFF9B2323));
-    if (durum == 'completed' || durum == 'approved') return (M.idmanDurumlari[durum]!, const Color(0xFFDDF5E7), const Color(0xFF176B3F));
+    if (durum == 'cancelled') return (M.iptal, Renk.kirmiziZemin, Renk.kirmizi);
+    if (durum == 'completed' || durum == 'approved') return (M.idmanDurumlari[durum]!, Renk.yesilZemin, Renk.yesil);
     final gunuGeldi = (gunFarki(idman['training_date']) ?? 1) <= 0;
-    if (onTap != null && gunuGeldi) return (M.yoklamaAl, const Color(0xFFFFF1D6), const Color(0xFF8A5300));
-    return (M.idmanDurumlari['scheduled']!, const Color(0xFFE8EDF5), Renk.gri);
+    if (onTap != null && gunuGeldi) return (M.yoklamaAl, Renk.turuncuZemin, Renk.koyuTuruncu);
+    return (M.idmanDurumlari['scheduled']!, Renk.griZemin, Renk.gri);
   }
 
   @override
   Widget build(BuildContext context) {
+    final beklenen = _etiket.$1 == M.yoklamaAl;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Kart(
         onTap: onTap,
-        child: Row(children: [
-          Container(
-            width: 58,
-            height: 58,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: Color.lerp(Renk.ana, Colors.white, 0.88), borderRadius: BorderRadius.circular(16)),
-            child: Text('${idman['start_time']}', style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w900, fontSize: 16)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${idman['group_name']} · ${M.idman}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Renk.lacivert)),
-              Text([if (tarihli) gunTarih(idman['training_date']), if (idman['venue_name'] != null) '${idman['venue_name']}', '${idman['duration_minutes']} dk'].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
-              const SizedBox(height: 6),
-              Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Etiket(_etiket),
-                if (onTap != null && '${idman['status']}' == 'scheduled' && (int.tryParse('${idman['reply_yes']}') ?? 0) + (int.tryParse('${idman['reply_no']}') ?? 0) > 0) YanitSayilari(evet: '${idman['reply_yes']}', hayir: '${idman['reply_no']}'),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TakvimYapragi(tarih: '${idman['training_date']}'),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${idman['group_name']} · ${M.idman}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, height: 1.2, color: Renk.yazi)),
+                BilgiSatiri(Icons.schedule, [if (tarihli) gunTarih(idman['training_date']).split(' ').last, '${idman['start_time']}', '${idman['duration_minutes']} dk'].join(' · ')),
+                if (idman['venue_name'] != null) BilgiSatiri(Icons.place, '${idman['venue_name']}'),
               ]),
-            ]),
-          ),
-          if (onTap != null) const Icon(Icons.chevron_right, color: Renk.gri),
+            ),
+            if (onTap != null && !beklenen) Icon(Icons.chevron_right, color: Renk.ana),
+          ]),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Etiket(beklenen ? (M.yoklamaBekliyor, _etiket.$2, _etiket.$3) : _etiket),
+            if (onTap != null && '${idman['status']}' == 'scheduled' && (int.tryParse('${idman['reply_yes']}') ?? 0) + (int.tryParse('${idman['reply_no']}') ?? 0) > 0) YanitSayilari(evet: '${idman['reply_yes']}', hayir: '${idman['reply_no']}'),
+          ]),
+          if (beklenen) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: onTap, icon: const Icon(Icons.how_to_reg), label: const Text(M.yoklamaAl)),
+          ],
         ]),
       ),
     );
@@ -111,7 +113,7 @@ class _TakvimSayfasiState extends State<TakvimSayfasi> with Yukleyici {
         baslik: M.idmanEkle,
         alanlar: [
           Alan('group_id', M.grup, tur: AlanTuru.secim, secenekler: gruplar, zorunlu: true),
-          Alan('venue_id', M.saha, tur: AlanTuru.secim, secenekler: sahalar),
+          Alan('venue_id', widget.api.bransMetni('venue_label', M.saha), tur: AlanTuru.secim, secenekler: sahalar),
           const Alan('training_date', M.tarih, tur: AlanTuru.tarih, zorunlu: true),
           const Alan('start_time', M.baslangic, tur: AlanTuru.saat, zorunlu: true),
           const Alan('duration_minutes', M.sure, tur: AlanTuru.sayi),
@@ -141,7 +143,7 @@ class _TakvimSayfasiState extends State<TakvimSayfasi> with Yukleyici {
       context: context,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.fitness_center), title: const Text(M.idmanEkle), onTap: () => Navigator.pop(c, 'idman')),
+          ListTile(leading: const Icon(Icons.event_available), title: const Text(M.idmanEkle), onTap: () => Navigator.pop(c, 'idman')),
           ListTile(leading: Icon(bransSimgesi('${widget.api.brans['key']}')), title: Text('${widget.api.bransMetni('event_label', M.mac)} ${M.ekle}'), onTap: () => Navigator.pop(c, 'mac')),
           if (widget.rol == 'admin') ListTile(leading: const Icon(Icons.auto_awesome_motion), title: const Text(M.saatlerdenUret), onTap: () => Navigator.pop(c, 'uret')),
         ]),
@@ -162,18 +164,18 @@ class _TakvimSayfasiState extends State<TakvimSayfasi> with Yukleyici {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
         child: Material(
-          color: secili ? Colors.white : (bugun ? const Color(0x33FFFFFF) : Colors.transparent),
-          borderRadius: BorderRadius.circular(16),
+          color: secili ? Renk.ana : Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: bugun && !secili ? BorderSide(color: Renk.ana, width: 1.4) : BorderSide.none),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _sec(d),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(children: [
-                Text(M.kisaGunler[d.weekday - 1], style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: secili ? Renk.gri : const Color(0xFFDCE9F7))),
-                Text('${d.day}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: secili ? Renk.lacivert : Colors.white)),
+                Text(M.kisaGunler[d.weekday - 1], style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: secili ? Colors.white : Renk.gri)),
+                Text('${d.day}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: secili ? Colors.white : Renk.yazi)),
                 const SizedBox(height: 4),
-                Container(width: macli ? 16 : 6, height: 6, decoration: BoxDecoration(color: macli ? Renk.turuncu : (dolu ? (secili ? Renk.ana : const Color(0xFF9CCBF0)) : Colors.transparent), borderRadius: BorderRadius.circular(3))),
+                Container(width: macli ? 16 : 6, height: 6, decoration: BoxDecoration(color: macli ? (secili ? Renk.vurgu : Renk.turuncu) : (dolu ? (secili ? Colors.white : Renk.ana) : Colors.transparent), borderRadius: BorderRadius.circular(3))),
               ]),
             ),
           ),
@@ -200,11 +202,12 @@ class _TakvimSayfasiState extends State<TakvimSayfasi> with Yukleyici {
       mesgul: mesgul,
       hata: hata,
       yenile: yukle,
+      ustDuz: true,
       ustEk: Column(children: [
         Row(children: [
-          IconButton(onPressed: () => _sec(DateTime(_gun.year, _gun.month, _gun.day - 7)), icon: const Icon(Icons.chevron_left, color: Colors.white), tooltip: M.oncekiHafta),
-          Expanded(child: Text(ayAdi(gun.substring(0, 7)), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16))),
-          IconButton(onPressed: () => _sec(DateTime(_gun.year, _gun.month, _gun.day + 7)), icon: const Icon(Icons.chevron_right, color: Colors.white), tooltip: M.sonrakiHafta),
+          IconButton(onPressed: () => _sec(DateTime(_gun.year, _gun.month, _gun.day - 7)), icon: Icon(Icons.chevron_left, color: Renk.ana), tooltip: M.oncekiHafta),
+          Expanded(child: Text(ayAdi(gun.substring(0, 7)), textAlign: TextAlign.center, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w900, fontSize: 17))),
+          IconButton(onPressed: () => _sec(DateTime(_gun.year, _gun.month, _gun.day + 7)), icon: Icon(Icons.chevron_right, color: Renk.ana), tooltip: M.sonrakiHafta),
         ]),
         Row(children: [
           for (final d in gunler) _gunKutusu(d, idmanlar.any((t) => '${t['training_date']}' == tarihYaz(d) && '${t['status']}' != 'cancelled'), maclar.any((m) => '${m['match_date']}' == tarihYaz(d) && '${m['status']}' != 'cancelled')),
@@ -212,14 +215,14 @@ class _TakvimSayfasiState extends State<TakvimSayfasi> with Yukleyici {
       ]),
       cocuklar: [
         Row(children: [
-          Expanded(child: Text(gunTarih(gun), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Renk.lacivert))),
+          Expanded(child: Text(gunTarih(gun), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Renk.yazi))),
           if (_gun != _yalin(DateTime.now())) TextButton(onPressed: () => _sec(DateTime.now()), child: const Text(M.bugunkuGun)),
         ]),
         const SizedBox(height: 10),
         for (final m in gMac) mac(m),
         for (final t in gIdman) idman(t),
         if (!mesgul && hata == null && gMac.isEmpty && gIdman.isEmpty) ...[
-          const Kart(child: Row(children: [Icon(Icons.event_available, color: Color(0xFFB9CDE3), size: 36), SizedBox(width: 12), Expanded(child: Text(M.gunBos, style: TextStyle(color: Renk.gri)))])),
+          Kart(child: Row(children: [Icon(Icons.event_available, color: Renk.ana, size: 32), const SizedBox(width: 12), const Expanded(child: Text(M.gunBos, style: TextStyle(color: Renk.gri)))])),
           if (maclar.isNotEmpty || idmanlar.isNotEmpty) const Baslik(M.haftaninKalani),
           for (final m in maclar) mac(m),
           for (final t in idmanlar) idman(t, tarihli: true),

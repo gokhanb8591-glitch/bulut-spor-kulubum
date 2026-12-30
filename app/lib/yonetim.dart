@@ -24,8 +24,6 @@ class KulupAyarSayfasi extends StatelessWidget {
       ilk: {...kulup, 'dues_amount': paraYaz(kulup['dues_amount']).replaceAll('.', '')},
       alanlar: const [
         Alan('name', M.kulupAdi, zorunlu: true),
-        Alan('color_primary', M.anaRenk, tur: AlanTuru.renk),
-        Alan('color_secondary', M.ikinciRenk, tur: AlanTuru.renk),
         Alan('currency', M.paraBirimi),
         Alan('dues_amount', M.aidatTutari, tur: AlanTuru.sayi),
         Alan('dues_day', M.odemeGunu, tur: AlanTuru.sayi),
@@ -121,7 +119,7 @@ class SaatlerSayfasi extends StatelessWidget {
           baslik: M.idmanSaatleri,
           alanlar: [
             Alan('group_id', M.grup, tur: AlanTuru.secim, secenekler: gruplar, zorunlu: true),
-            Alan('venue_id', M.saha, tur: AlanTuru.secim, secenekler: sahalar),
+            Alan('venue_id', api.bransMetni('venue_label', M.saha), tur: AlanTuru.secim, secenekler: sahalar),
             const Alan('weekday', M.gun, tur: AlanTuru.secim, secenekler: M.gunler, zorunlu: true),
             const Alan('start_time', M.baslangic, tur: AlanTuru.saat, zorunlu: true),
             const Alan('duration_minutes', M.sure, tur: AlanTuru.sayi),

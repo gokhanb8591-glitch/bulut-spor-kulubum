@@ -266,7 +266,25 @@ class M {
   // Kulüp
   static const kulupAdi = 'Kulüp adı';
   static const anaRenk = 'Ana renk';
-  static const ikinciRenk = 'Üst bölüm rengi';
+  static const ikinciRenk = 'Vurgu rengi';
+  static const gorunum = 'Logo ve Görünüm';
+  static const logoYukle = 'Logo Yükle';
+  static const logoDegistir = 'Logoyu Değiştir';
+  static const logoAciklama = 'Logonuzu yükleyin, uygulama logonuzun renklerine göre yeniden renklensin.';
+  static const logoRengiAlindi = 'Uygulama logonuzun rengine döndü.';
+  static const logoRengiYok = 'Logo kaydedildi. Logodan belirgin bir renk çıkmadığı için renkler değişmedi.';
+  static const renkSecimi = 'Uygulamanın rengi';
+  static const logoRengi = 'Logomun rengi';
+  static const logoRengiAlt = 'Kulübünüze özel';
+  static const logoRengiOnce = 'Önce logonuzu yükleyin';
+  static const bransRengi = 'Branşın rengi';
+  static const orijinalRenk = 'Orijinal renk';
+  static const orijinalAlt = 'Uygulamanın kendi rengi';
+  static const kendimSecerim = 'Kendim seçeyim';
+  static const kendimAlt = 'Ana renk ve vurgu rengi';
+  static const onizleme = 'Böyle görünür';
+  static const sunucuEski = 'Bu özellik için önce sunucu paketini güncelleyin.';
+  static const yoklamaBekliyor = 'Yoklama bekliyor';
   static const paraBirimi = 'Para birimi (ör. TRY)';
   static const aidatTutari = 'Aylık aidat tutarı';
   static const odemeGunu = 'Ödeme günü (1-28)';

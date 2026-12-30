@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
@@ -29,10 +30,10 @@ class HaberGorseli extends StatelessWidget {
   final Json haber;
   final double simgeBoyutu;
   static const _zeminler = [
-    [Color(0xFF1C93D2), Color(0xFF14508F), Renk.lacivert],
+    [Color(0xFF1CC3D2), Color(0xFF0E8794), Color(0xFF066570)],
     [Color(0xFFF7B23B), Color(0xFFE07A1F), Color(0xFF9A3B12)],
     [Color(0xFF27AE6B), Color(0xFF14724A), Color(0xFF0D3B34)],
-    [Color(0xFF8A56C2), Color(0xFF4B2E8C), Renk.lacivert],
+    [Color(0xFF8A56C2), Color(0xFF4B2E8C), Color(0xFF2A2150)],
   ];
   @override
   Widget build(BuildContext context) {
@@ -66,13 +67,13 @@ class BuyukHaberKarti extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
         elevation: 4,
-        shadowColor: const Color(0x55121F3C),
+        shadowColor: const Color(0x550A2E38),
         child: SizedBox(
           height: 220,
           width: double.infinity,
           child: Stack(fit: StackFit.expand, children: [
             HaberGorseli(api: api, haber: haber),
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.25, 1], colors: [Color(0x00121F3C), Color(0xE6121F3C)]))),
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.25, 1], colors: [Color(0x000A2E38), Color(0xE60A2E38)]))),
             Align(
               alignment: Alignment.bottomLeft,
               child: Padding(
@@ -80,7 +81,7 @@ class BuyukHaberKarti extends StatelessWidget {
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${haber['title']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, height: 1.2, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
-                  Text(haberAltYazi(haber), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 13, fontWeight: FontWeight.w600)),
+                  Text(haberAltYazi(haber), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.panelYazi, fontSize: 13, fontWeight: FontWeight.w600)),
                 ]),
               ),
             ),
@@ -110,7 +111,7 @@ class HaberSatiri extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${haber['title']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, height: 1.25, color: Renk.lacivert)),
+              Text('${haber['title']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, height: 1.25, color: Renk.yazi)),
               const SizedBox(height: 4),
               Text(haberAltYazi(haber), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.gri, fontSize: 12)),
             ]),
@@ -183,7 +184,7 @@ class _HaberlerSayfasiState extends State<HaberlerSayfasi> {
                     onPressed: () async {
                       if (await haberFormu(context, widget.api, widget.rol, null) && mounted) await _yukle();
                     },
-                    style: FilledButton.styleFrom(backgroundColor: Renk.turuncu, foregroundColor: Renk.lacivert, minimumSize: const Size(48, 46)),
+                    style: FilledButton.styleFrom(minimumSize: const Size(48, 46)),
                     icon: const Icon(Icons.add),
                     label: const Text(M.haber),
                   ),
@@ -232,7 +233,10 @@ class HaberDetaySayfasi extends StatelessWidget {
         SliverAppBar(
           pinned: true,
           expandedHeight: 300,
-          backgroundColor: Renk.lacivert,
+          backgroundColor: Renk.ust,
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          systemOverlayStyle: SystemUiOverlayStyle.light,
           actions: [
             if (jsonEvet(haber['can_edit']))
               PopupMenuButton<String>(
@@ -246,7 +250,7 @@ class HaberDetaySayfasi extends StatelessWidget {
           flexibleSpace: FlexibleSpaceBar(
             background: Stack(fit: StackFit.expand, children: [
               HaberGorseli(api: api, haber: haber, simgeBoyutu: 280),
-              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x99121F3C), Color(0x00121F3C)]))),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x990A2E38), Color(0x000A2E38)]))),
             ]),
           ),
         ),
@@ -254,11 +258,11 @@ class HaberDetaySayfasi extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${haber['title']}', style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w900, color: Renk.lacivert)),
+              Text('${haber['title']}', style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w900, color: Renk.yazi)),
               const SizedBox(height: 10),
               Text('${haberAltYazi(haber)} · ${haber['author_name']}', style: const TextStyle(color: Renk.gri, fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 18),
-              SelectableText('${haber['body']}', style: const TextStyle(fontSize: 16, height: 1.55, color: Renk.lacivert)),
+              SelectableText('${haber['body']}', style: const TextStyle(fontSize: 16, height: 1.55, color: Renk.yazi)),
             ]),
           ),
         ),
@@ -360,7 +364,7 @@ class _HaberFormSayfasiState extends State<HaberFormSayfasi> {
       appBar: AppBar(title: Text(widget.ilk == null ? M.haberEkle : M.haberDuzenle)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Material(
-          color: const Color(0xFFDDEAF6),
+          color: Renk.soluk,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           child: InkWell(

@@ -67,69 +67,52 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     if (mounted) await _yukle();
   }
 
-  /// Kısayol kutuları; alt menüde olmayan sayfalara buradan tek dokunuşla geçilir.
-  Widget _kisayollar(List<(IconData, String, Color, Widget)> liste) {
-    return SizedBox(
-      height: 108,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (final (simge, ad, renk, sayfa) in liste)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: SizedBox(
-                width: 98,
-                child: Material(
-                  borderRadius: BorderRadius.circular(22),
-                  clipBehavior: Clip.antiAlias,
-                  child: Ink(
-                    decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(renk, Colors.white, 0.1)!, Color.lerp(renk, Colors.black, 0.3)!])),
-                    child: InkWell(
-                      onTap: () => _git(sayfa),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                          Icon(simge, color: Colors.white, size: 32),
-                          FittedBox(fit: BoxFit.scaleDown, child: Text(ad, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14))),
+  /// Kısayol kartları, ikişerli; alt menüde olmayan sayfalara buradan tek dokunuşla geçilir.
+  Widget _kisayollar(List<(IconData, String, Widget)> liste) {
+    return Column(children: [
+      for (var i = 0; i < liste.length; i += 2)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(children: [
+            for (var k = i; k < i + 2; k++) ...[
+              if (k > i) const SizedBox(width: 10),
+              Expanded(
+                child: k >= liste.length
+                    ? const SizedBox.shrink()
+                    : Kart(
+                        padding: const EdgeInsets.all(11),
+                        onTap: () => _git(liste[k].$3),
+                        child: Row(children: [
+                          SimgeRozeti(liste[k].$1, boyut: 40),
+                          const SizedBox(width: 10),
+                          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(liste[k].$2, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w800, fontSize: 15)))),
                         ]),
                       ),
-                    ),
-                  ),
-                ),
               ),
-            ),
-        ],
-      ),
-    );
+            ],
+          ]),
+        ),
+    ]);
   }
 
   Widget _aidatKarti(Json d) {
     final toplam = (d['total'] as num?) ?? 0;
     final eksik = int.tryParse('${d['missing']}') ?? 0;
-    return Material(
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Renk.gecis)),
-        child: InkWell(
-          onTap: () => _git(AidatSayfasi(api: widget.api)),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(children: [
-              Halka(oran: toplam <= 0 ? null : (100 * (d['paid'] as num) / toplam).floor(), boyut: 84),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text(M.buAyAidat, style: TextStyle(color: Color(0xFFDCE9F7), fontWeight: FontWeight.w600)),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(widget.api.para(d['paid']), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900))),
-                  Text(eksik > 0 && toplam <= 0 ? '$eksik ${M.sporcuyaYazilacak}' : '${M.kalan}: ${widget.api.para(d['remaining'])} · ${d['paid_count']}/${d['count']} ${M.odeyen}', style: const TextStyle(color: Colors.white, fontSize: 13)),
-                ]),
-              ),
-              const Icon(Icons.chevron_right, color: Colors.white),
-            ]),
-          ),
+    return RenkliKart(
+      brans: '${widget.api.brans['key'] ?? ''}',
+      onTap: () => _git(AidatSayfasi(api: widget.api)),
+      child: Row(children: [
+        Halka(oran: toplam <= 0 ? null : (100 * (d['paid'] as num) / toplam).floor(), boyut: 84),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text(M.buAyAidat, style: TextStyle(color: Renk.panelYazi, fontWeight: FontWeight.w700)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(widget.api.para(d['paid']), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900))),
+            Text(eksik > 0 && toplam <= 0 ? '$eksik ${M.sporcuyaYazilacak}' : '${M.kalan}: ${widget.api.para(d['remaining'])} · ${d['paid_count']}/${d['count']} ${M.odeyen}', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
         ),
-      ),
+        const Icon(Icons.chevron_right, color: Colors.white),
+      ]),
     );
   }
 
@@ -153,30 +136,18 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     return Column(children: [
       UstBolum(
         brans: '${api.brans['key'] ?? ''}',
-        child: Column(children: [
-          Row(children: [
-            KulupArmasi(api: api, boyut: 60),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${M.merhaba}, $ad', style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 13)),
-                Text('${widget.kulup['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.15, color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 3),
-                Text(gunTarih(tarihYaz(DateTime.now())), style: const TextStyle(color: Renk.turuncu, fontSize: 13, fontWeight: FontWeight.w700)),
-              ]),
-            ),
-            BildirimZili(sayi: int.tryParse('${_veri['unread']}') ?? 0, onPressed: () => _git(BildirimlerSayfasi(api: api, rol: rol))),
-          ]),
-          if (!veli) ...[
-            const SizedBox(height: 16),
-            Row(children: [
-              SayiKutusu(sayi: '${bugun.length}', etiket: M.bugunIdman),
-              const SizedBox(width: 10),
-              SayiKutusu(sayi: ist['month_rate'] == null ? '-' : '%${ist['month_rate']}', etiket: M.aylikKatilim, renk: Renk.turuncu),
-              const SizedBox(width: 10),
-              SayiKutusu(sayi: '${ist['athletes'] ?? '-'}', etiket: M.sporcu),
+        child: Row(children: [
+          KulupArmasi(api: api, boyut: 66),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${widget.kulup['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.12, color: Renk.yazi, fontSize: 21, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 4),
+              Text('${M.merhaba}, $ad', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.gri, fontSize: 13.5, fontWeight: FontWeight.w600)),
+              Text('${gunTarih(tarihYaz(DateTime.now()))} · ${api.bransMetni('label', '')}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Renk.ana, fontSize: 13, fontWeight: FontWeight.w800)),
             ]),
-          ],
+          ),
+          BildirimZili(sayi: int.tryParse('${_veri['unread']}') ?? 0, onPressed: () => _git(BildirimlerSayfasi(api: api, rol: rol))),
         ]),
       ),
       SizedBox(height: 3, child: _mesgul ? LinearProgressIndicator(minHeight: 3, color: Renk.ana) : null),
@@ -185,17 +156,29 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
           onRefresh: _yukle,
           child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 6, 16, 24), children: [
             if (_hata != null) Padding(padding: const EdgeInsets.all(8), child: Text(_hata!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+            if (!veli)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Row(children: [
+                  SayiKutusu(sayi: '${bugun.length}', etiket: M.bugunIdman, simge: Icons.event_available, onTap: () => _git(TakvimSayfasi(api: api, rol: rol))),
+                  const SizedBox(width: 10),
+                  SayiKutusu(sayi: ist['month_rate'] == null ? '-' : '%${ist['month_rate']}', etiket: M.aylikKatilim, simge: Icons.insights, onTap: () => _git(IstatistikSayfasi(api: api, yonetici: yonetici))),
+                  const SizedBox(width: 10),
+                  SayiKutusu(sayi: '${ist['athletes'] ?? '-'}', etiket: M.sporcu, simge: Icons.groups),
+                ]),
+              ),
             if (yonetici && bekleyen > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Kart(
-                  renk: Renk.turuncu,
+                  renk: Renk.turuncuZemin,
+                  kenar: const Color(0xFFF3D3A0),
                   onTap: () => _git(DuzeltmelerSayfasi(api: api)),
                   child: Row(children: [
-                    const Icon(Icons.rule, color: Renk.lacivert),
+                    const Icon(Icons.rule, color: Renk.koyuTuruncu),
                     const SizedBox(width: 10),
-                    Expanded(child: Text('$bekleyen ${M.bekleyenIstek}', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.lacivert))),
-                    const Icon(Icons.chevron_right, color: Renk.lacivert),
+                    Expanded(child: Text('$bekleyen ${M.bekleyenIstek}', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi))),
+                    const Icon(Icons.chevron_right, color: Renk.koyuTuruncu),
                   ]),
                 ),
               ),
@@ -204,7 +187,7 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
                 padding: const EdgeInsets.only(top: 10),
                 child: Kart(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Text(M.ornekAciklama, style: TextStyle(color: Renk.lacivert, height: 1.4)),
+                    const Text(M.ornekAciklama, style: TextStyle(color: Renk.yazi, height: 1.4)),
                     const SizedBox(height: 10),
                     FilledButton.icon(onPressed: _mesgul ? null : _ornekDoldur, icon: const Icon(Icons.auto_awesome), label: const Text(M.ornekDoldur)),
                   ]),
@@ -217,14 +200,12 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
             ],
             const Baslik(M.hizliIslem),
             _kisayollar([
-              if (yonetici) (Icons.payments, M.aidat, const Color(0xFF167BB2), AidatSayfasi(api: api)),
-              if (yonetici) (Icons.account_balance_wallet, M.kasa, const Color(0xFF1E8E52), KasaSayfasi(api: api)),
-              if (!veli) (Icons.fact_check, M.yoklamalar, const Color(0xFF00798C), YoklamalarSayfasi(api: api, yonetici: yonetici)),
-              if (!veli) (Icons.insights, M.istatistik, const Color(0xFF7A3FA0), IstatistikSayfasi(api: api, yonetici: yonetici)),
-              if (veli) (Icons.payments, M.aidat, const Color(0xFF167BB2), VeliAidatSayfasi(api: api)),
-              (bransSimgesi('${api.brans['key']}'), api.bransMetni('events_label', M.maclar), const Color(0xFFB85F00), MaclarSayfasi(api: api, rol: rol, kulupAdi: kulupAdi)),
-              (Icons.newspaper, M.haberler, const Color(0xFFB03060), HaberlerSayfasi(api: api, rol: rol)),
-              (Icons.calendar_month, M.takvim, const Color(0xFF1F3A7A), TakvimSayfasi(api: api, rol: rol)),
+              if (!veli) (Icons.fact_check, M.yoklamalar, YoklamalarSayfasi(api: api, yonetici: yonetici)),
+              (Icons.calendar_month, M.takvim, TakvimSayfasi(api: api, rol: rol)),
+              if (!veli) (Icons.insights, M.istatistik, IstatistikSayfasi(api: api, yonetici: yonetici)),
+              if (yonetici) (Icons.payments, M.aidat, AidatSayfasi(api: api)),
+              if (yonetici) (Icons.account_balance_wallet, M.kasa, KasaSayfasi(api: api)),
+              (Icons.newspaper, M.haberler, HaberlerSayfasi(api: api, rol: rol)),
             ]),
             // Velide sıradaki maç çocuğun kartında yazar.
             if (siradaki.isNotEmpty && !cocuklar.any((c) => c['next_match'] != null)) ...[

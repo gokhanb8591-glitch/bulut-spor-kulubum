@@ -130,7 +130,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
         }
       });
 
-  static const _renkler = {'present': Renk.yesil, 'absent': Renk.kirmizi, 'excused': Renk.mavi, 'late': Renk.turuncu};
+  static const _renkler = {'present': Renk.yesil, 'absent': Renk.kirmizi, 'excused': Color(0xFF3E7FB0), 'late': Renk.turuncu};
   static const _kisa = {'present': 'Geldi', 'absent': 'Gelmedi', 'excused': 'İzinli', 'late': 'Geç'};
 
   int _say(String durum) => _secim.values.where((v) => v == durum).length;
@@ -140,10 +140,10 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 3),
         padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(color: const Color(0x24FFFFFF), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: renk.withValues(alpha: 0.35), width: 1.3), borderRadius: BorderRadius.circular(16)),
         child: Column(children: [
-          Text('${_say(durum)}', style: TextStyle(color: renk, fontSize: 20, fontWeight: FontWeight.w800)),
-          Text(M.yoklamaDurumlari[durum] ?? durum, style: const TextStyle(color: Renk.acikMavi, fontSize: 11)),
+          Text('${_say(durum)}', style: TextStyle(color: renk, fontSize: 24, height: 1.1, fontWeight: FontWeight.w900)),
+          Text(M.yoklamaDurumlari[durum] ?? durum, style: const TextStyle(color: Renk.gri, fontSize: 12, fontWeight: FontWeight.w700)),
         ]),
       ),
     );
@@ -161,7 +161,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Renk.lacivert)),
+                Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Renk.yazi)),
                 if (s['reply'] != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -171,7 +171,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
                       Expanded(
                         child: Text(
                           s['reply'] == 'yes' ? M.katilacak : '${M.katilamayacak}${'${s['reason'] ?? ''}'.isEmpty ? '' : ': ${s['reason']}'}',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: s['reply'] == 'yes' ? const Color(0xFF176B3F) : Renk.kirmizi),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: s['reply'] == 'yes' ? Renk.yesil : Renk.kirmizi),
                         ),
                       ),
                     ]),
@@ -197,7 +197,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
                         alignment: Alignment.center,
                         child: Text(
                           d.value,
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _secim[id] == d.key ? (d.key == 'late' ? Renk.lacivert : Colors.white) : Renk.gri),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _secim[id] == d.key ? (d.key == 'late' ? Renk.yazi : Colors.white) : Renk.gri),
                         ),
                       ),
                     ),
@@ -209,7 +209,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
             const SizedBox(height: 10),
             Row(children: [
               const Expanded(child: Text(M.kacDakika, style: TextStyle(color: Renk.gri, fontWeight: FontWeight.w600, fontSize: 13))),
-              if (_dakika[id] != null) Text('${_dakika[id]} dk', style: const TextStyle(color: Renk.lacivert, fontWeight: FontWeight.w900)),
+              if (_dakika[id] != null) Text('${_dakika[id]} dk', style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w900)),
             ]),
             const SizedBox(height: 6),
             Row(children: [
@@ -218,12 +218,12 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     child: Material(
-                      color: _dakika[id] == dk ? Renk.turuncu : const Color(0xFFFFF1D6),
+                      color: _dakika[id] == dk ? Renk.turuncu : Renk.turuncuZemin,
                       borderRadius: BorderRadius.circular(10),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: !duzenlenebilir || _mesgul ? null : () => setState(() => _dakika[id] = dk),
-                        child: SizedBox(height: 40, child: Center(child: Text('$dk', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.lacivert)))),
+                        child: SizedBox(height: 40, child: Center(child: Text('$dk', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)))),
                       ),
                     ),
                   ),
@@ -253,21 +253,21 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
           brans: '${widget.api.brans['key'] ?? ''}',
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back, color: Colors.white), tooltip: M.geri),
+              IconButton(onPressed: () => Navigator.maybePop(context), icon: Icon(Icons.arrow_back, color: Renk.ana), tooltip: M.geri),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_idman.isEmpty ? '' : '${tarihGoster(_idman['training_date'])} · ${_idman['start_time']} · ${M.idmanDurumlari[_durum] ?? _durum}', style: const TextStyle(color: Renk.acikMavi, fontSize: 13)),
-                  Text(_idman.isEmpty ? M.yoklamaKisa : '${_idman['group_name'] ?? ''} ${M.yoklamaKisa.toLowerCase()}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                  Text(_idman.isEmpty ? '' : '${tarihGoster(_idman['training_date'])} · ${_idman['start_time']} · ${M.idmanDurumlari[_durum] ?? _durum}', style: TextStyle(color: Renk.ana, fontSize: 13, fontWeight: FontWeight.w700)),
+                  Text(_idman.isEmpty ? M.yoklamaKisa : '${_idman['group_name'] ?? ''} ${M.yoklamaKisa.toLowerCase()}', style: const TextStyle(color: Renk.yazi, fontSize: 24, fontWeight: FontWeight.w900)),
                 ]),
               ),
             ]),
-            if (evet + hayir > 0) Padding(padding: const EdgeInsets.only(left: 12, top: 6), child: Text(M.yanitOzeti(evet, hayir, _satirlar.length - evet - hayir), style: const TextStyle(color: Renk.turuncu, fontWeight: FontWeight.w700, fontSize: 13))),
+            if (evet + hayir > 0) Padding(padding: const EdgeInsets.only(left: 12, top: 6), child: Text(M.yanitOzeti(evet, hayir, _satirlar.length - evet - hayir), style: const TextStyle(color: Renk.koyuTuruncu, fontWeight: FontWeight.w700, fontSize: 13))),
             const SizedBox(height: 12),
             Row(children: [
-              _sayac('present', const Color(0xFF6EE0A0)),
-              _sayac('absent', const Color(0xFFFF9A9A)),
-              _sayac('excused', const Color(0xFF9CCBF0)),
-              _sayac('late', Renk.turuncu),
+              _sayac('present', Renk.yesil),
+              _sayac('absent', Renk.kirmizi),
+              _sayac('excused', const Color(0xFF3E7FB0)),
+              _sayac('late', Renk.koyuTuruncu),
             ]),
           ]),
         ),
@@ -305,7 +305,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
         ),
         if (duzenlenebilir || (widget.yonetici && _durum == 'completed'))
           Container(
-            color: Colors.white,
+            decoration: BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Renk.cizgi))),
             child: SafeArea(
               top: false,
               child: Padding(

@@ -5,6 +5,7 @@ require_once __DIR__ . '/matches.php';
 require_once __DIR__ . '/notify.php';
 require_once __DIR__ . '/dues.php';
 require_once __DIR__ . '/insights.php';
+require_once __DIR__ . '/theme.php';
 require_once __DIR__ . '/family.php';
 require_once __DIR__ . '/demo.php';
 
@@ -66,6 +67,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'GET athlete-card' => r_athlete_card($u, $query),
         'POST athletes/erase' => r_athlete_erase($u, $body),
         'POST club/logo' => r_club_logo_save($u, $body),
+        'POST club/theme' => r_club_theme($u, $body),
         'GET club-logo' => r_club_logo($u),
         'GET dues' => r_dues($u, $query),
         'GET dues/athlete' => r_dues_athlete($u, $query),
@@ -115,7 +117,7 @@ function r_login(array $b): array {
 function r_logout(?string $token): array { q('DELETE FROM auth_tokens WHERE token_hash=?', [hash('sha256', (string)$token)]); return ['ok' => true]; }
 
 function r_me(array $u): array {
-    $club = q('SELECT id,code,name,sport,logo_path,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days,sibling_discount,dues_auto,iban,iban_name,pay_note,contact_phone FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $club = q('SELECT id,code,name,sport,logo_path,logo_colors,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days,sibling_discount,dues_auto,iban,iban_name,pay_note,contact_phone FROM clubs WHERE id=?', [$u['club_id']])->fetch();
     $club['logo_v'] = photo_version($club['logo_path']); unset($club['logo_path']);
     return ['user' => $u, 'club' => $club, 'sport' => sport_template($club['sport']), 'groups' => r_groups($u)['rows']];
 }
@@ -125,8 +127,10 @@ function r_me(array $u): array {
 function r_club_save(array $u, array $b): array {
     need_role($u, 'admin');
     $name = str_field($b, 'name', 150);
-    $c1 = str_field($b, 'color_primary', 9, false) ?: '#167BB2';
-    $c2 = str_field($b, 'color_secondary', 9, false) ?: '#121F3C';
+    // Görünüm ayrı sayfadan değişir; bu formdan renk gelmezse kayıtlı renk kalır.
+    $theme = q('SELECT color_primary,color_secondary FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    $c1 = str_field($b, 'color_primary', 9, false) ?: $theme['color_primary'];
+    $c2 = str_field($b, 'color_secondary', 9, false) ?: $theme['color_secondary'];
     foreach ([$c1, $c2] as $c) if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $c)) fail('Renk #RRGGBB biçiminde olmalı.');
     $currency = strtoupper(str_field($b, 'currency', 3, false) ?: 'TRY');
     if (!preg_match('/^[A-Z]{3}$/', $currency)) fail('Para birimi üç harfli kod olmalı (ör. TRY).');

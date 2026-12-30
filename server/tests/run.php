@@ -379,7 +379,31 @@ check('sporcu kartında maç ve sayı', (fn($c) => $c['match_count'] === 1 && $c
 // ---- 17) Logo ve kişisel veri silme ----
 $lv = handle('POST', 'club/logo', [], ['image_base64' => $png], $D)['logo_v'];
 check('logo kulüp üyelerine görünür', handle('GET', 'me', [], [], $pD)['club']['logo_v'] === $lv && is_file(handle('GET', 'club-logo', [], [], $pD)['__file']) && !array_key_exists('logo_path', handle('GET', 'me', [], [], $pD)['club']));
-handle('POST', 'club/logo', [], ['remove' => true], $D); check('logo kaldırılır', call('GET', 'club-logo', [], [], $D)[0] === 404);
+$logoYap = function (array $renkler, bool $saydam = false): string {
+    $im = imagecreatetruecolor(300, 300); imagealphablending($im, false); imagesavealpha($im, true);
+    imagefill($im, 0, 0, $saydam ? imagecolorallocatealpha($im, 0, 0, 0, 127) : imagecolorallocate($im, 255, 255, 255));
+    $c = array_map(fn($h) => imagecolorallocate($im, ...sscanf($h, '#%02x%02x%02x')), $renkler);
+    imagefilledellipse($im, 150, 150, 260, 260, $c[0]); if (isset($c[1])) imagefilledrectangle($im, 90, 100, 210, 200, $c[1]);
+    ob_start(); imagepng($im); return base64_encode((string)ob_get_clean());
+};
+$renk = fn($t) => (fn($c) => [$c['color_primary'], $c['color_secondary']])(handle('GET', 'me', [], [], $t)['club']);
+$yakin = fn(string $a, string $b) => max(array_map(fn($x, $y) => abs($x - $y), sscanf($a, '#%02x%02x%02x'), sscanf($b, '#%02x%02x%02x'))) <= 14;
+$oncekiRenkB = $renk($B);
+handle('POST', 'club/logo', [], ['image_base64' => $logoYap(['#C8102E', '#FFD100'])], $D); $rr = $renk($D);
+check('logo yüklenince renkler logodan gelir', $yakin($rr[0], '#C8102E') && $yakin($rr[1], '#FFD100'));
+check('logo rengi yalnız o kulübü değiştirir', $renk($B) === $oncekiRenkB);
+check('orijinal renge dönülür', call('POST', 'club/theme', [], ['mode' => 'original'], $D)[0] === 200 && $renk($D) === ['#167BB2', '#121F3C']);
+handle('POST', 'club/theme', [], ['mode' => 'sport'], $D); check('branş renkleri seçilebilir', $renk($D) === handle('GET', 'me', [], [], $D)['sport']['colors']);
+check('her branşın terimi, sahası ve rengi var', !array_filter(SPORTS, fn($s) => !$s['event_label'] || !$s['venue_label'] || !$s['position_label'] || count($s['colors']) !== 2));
+handle('POST', 'club/theme', [], ['mode' => 'logo'], $D); check('yeniden logonun rengine dönülür', $renk($D) === $rr);
+check('veli ve hoca görünümü değiştiremez', call('POST', 'club/theme', [], ['mode' => 'original'], $pD)[0] === 403);
+check('geçersiz görünüm reddedilir', call('POST', 'club/theme', [], ['mode' => 'x'], $D)[0] === 400 && call('POST', 'club/theme', [], ['mode' => 'custom', 'color_primary' => 'red', 'color_secondary' => '#FFFFFF'], $D)[0] === 400);
+$ks = handle('GET', 'me', [], [], $D)['club']; unset($ks['color_primary'], $ks['color_secondary']); handle('POST', 'club', [], $ks, $D);
+check('kulüp ayarı kaydedilince renk korunur', $renk($D) === $rr);
+handle('POST', 'club/logo', [], ['image_base64' => $logoYap(['#FFD100', '#0B1F6B'])], $D); check('sarı lacivert logoda ana renk lacivert', $yakin($renk($D)[0], '#0B1F6B') && $yakin($renk($D)[1], '#FFD100'));
+handle('POST', 'club/logo', [], ['image_base64' => $logoYap(['#0E7A3B'], true)], $D); check('saydam zeminli tek renkli logo', $yakin($renk($D)[0], '#0E7A3B') && $renk($D)[1] === '#FFFFFF');
+handle('POST', 'club/logo', [], ['image_base64' => $logoYap(['#0A0A0A'])], $D); check('siyah beyaz logoda ana renk siyah', $renk($D)[0] === '#222222');
+handle('POST', 'club/logo', [], ['remove' => true], $D); check('logo kaldırılınca orijinal renk', $renk($D) === ['#167BB2', '#121F3C']); check('logosuz logo rengi seçilemez', call('POST', 'club/theme', [], ['mode' => 'logo'], $D)[0] === 400); check('logo kaldırılır', call('GET', 'club-logo', [], [], $D)[0] === 404);
 handle('POST', 'athletes/photo', [], ['id' => $s1, 'image_base64' => $png], $D); $ff = handle('GET', 'athlete-photo', ['id' => $s1], [], $D)['__file'];
 check('ad yanlışsa silinmez', call('POST', 'athletes/erase', [], ['id' => $s1, 'confirm_name' => 'x'], $D)[0] === 400);
 check('sporcu silinince fotoğrafı ve listeden adı gider', call('POST', 'athletes/erase', [], ['id' => $s1, 'confirm_name' => 'Abi'], $D)[0] === 200 && !is_file($ff) && !in_array($s1, $idsA(handle('GET', 'athletes', [], [], $D)['rows'])));

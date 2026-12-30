@@ -58,7 +58,7 @@ class _KasaSayfasiState extends State<KasaSayfasi> with Yukleyici {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(simge, color: renk, size: 22),
             const SizedBox(height: 6),
-            FittedBox(fit: BoxFit.scaleDown, child: Text(widget.api.para(tutar), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Renk.lacivert))),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(widget.api.para(tutar), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Renk.yazi))),
             Text(ad, style: const TextStyle(color: Renk.gri, fontSize: 12)),
           ]),
         ),
@@ -84,7 +84,7 @@ class _KasaSayfasiState extends State<KasaSayfasi> with Yukleyici {
               [M.tarih, M.gelirGider, M.tur.split(' ').first, M.aciklama, M.yontem, M.tutar],
               for (final h in satirlar) [tarihGoster(h['entry_date']), h['direction'] == 'in' ? M.gelir : M.gider, h['category'], h['note'], M.yontemler['${h['method']}'], (h['amount'] as num).toDouble()],
             ]),
-            icon: const Icon(Icons.table_view, color: Colors.white),
+            icon: Icon(Icons.table_view, color: Renk.ana),
             tooltip: M.excel,
           ),
         EkleDugmesi(M.hareket, onPressed: _ekle),
@@ -98,9 +98,9 @@ class _KasaSayfasiState extends State<KasaSayfasi> with Yukleyici {
           },
         ),
         const SizedBox(height: 14),
-        const Text(M.kasadaki, style: TextStyle(color: Color(0xFFDCE9F7))),
+        const Text(M.kasadaki, style: TextStyle(color: Renk.panelYazi)),
         FittedBox(child: Text(b.isEmpty ? '-' : api.para(b['total']), style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900))),
-        if (b.isNotEmpty) Text('${M.yontemler['cash']} ${api.para(b['cash'])} · ${M.yontemler['transfer']} ${api.para(b['transfer'])}', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFDCE9F7), fontSize: 13)),
+        if (b.isNotEmpty) Text('${M.yontemler['cash']} ${api.para(b['cash'])} · ${M.yontemler['transfer']} ${api.para(b['transfer'])}', textAlign: TextAlign.center, style: const TextStyle(color: Renk.panelYazi, fontSize: 13)),
       ]),
       cocuklar: !hazir
           ? const []
@@ -135,12 +135,12 @@ class _KasaSayfasiState extends State<KasaSayfasi> with Yukleyici {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${h['category']}', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.lacivert)),
+                          Text('${h['category']}', style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.yazi)),
                           Text([tarihGoster(h['entry_date']), M.yontemler['${h['method']}'], if ('${h['note']}'.isNotEmpty) h['note']].join(' · '), style: const TextStyle(color: Renk.gri, fontSize: 13)),
                         ]),
                       ),
                       const SizedBox(width: 8),
-                      Text('${h['direction'] == 'in' ? '+' : '-'}${api.para(h['amount'])}', style: const TextStyle(fontWeight: FontWeight.w900, color: Renk.lacivert)),
+                      Text('${h['direction'] == 'in' ? '+' : '-'}${api.para(h['amount'])}', style: const TextStyle(fontWeight: FontWeight.w900, color: Renk.yazi)),
                       if (h['source'] == 'entry') IconButton(onPressed: () => _iptal(h), icon: const Icon(Icons.delete_outline, color: Renk.gri), tooltip: M.sil) else const SizedBox(width: 8, height: 48),
                     ]),
                   ),

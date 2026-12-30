@@ -1,16 +1,15 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:image_picker/image_picker.dart';
 
 import 'aidat.dart';
 import 'api.dart';
 import 'ayarlar.dart';
 import 'bildirimler.dart';
 import 'form.dart';
+import 'gorunum.dart';
 import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
@@ -77,8 +76,8 @@ class _UygulamaState extends State<Uygulama> {
       supportedLocales: const [Locale('tr')],
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       theme: temaOlustur(_renk),
-      // Bütün sayfaların üstü koyu renktir; saat ve pil simgeleri beyaz görünür.
-      builder: (_, c) => AnnotatedRegion<SystemUiOverlayStyle>(value: SystemUiOverlayStyle.light, child: c!),
+      // Sayfaların üstü açık renktir; saat ve pil simgeleri koyu görünür.
+      builder: (_, c) => AnnotatedRegion<SystemUiOverlayStyle>(value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.white, systemNavigationBarIconBrightness: Brightness.dark), child: c!),
       home: widget.api.girisli
           ? Kabuk(key: const ValueKey('ana'), api: widget.api, renkDegisti: (c) => setState(() => _renk = c))
           : GirisSayfasi(key: const ValueKey('giris'), api: widget.api),
@@ -138,14 +137,14 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Renk.lacivert,
+      backgroundColor: Renk.zemin,
       body: DecoratedBox(
-        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Renk.gecis)),
+        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Renk.soluk])),
         child: Stack(children: [
-          const Positioned(left: -70, top: -50, child: Icon(Icons.sports_soccer, size: 260, color: Color(0x1FFFFFFF))),
-          const Positioned(right: -60, top: 150, child: Icon(Icons.sports_volleyball, size: 190, color: Color(0x1AFFFFFF))),
-          const Positioned(right: -70, bottom: -60, child: Icon(Icons.sports_basketball, size: 290, color: Color(0x1FFFFFFF))),
-          const Positioned(left: -40, bottom: 90, child: Icon(Icons.pool, size: 170, color: Color(0x1AFFFFFF))),
+          const Positioned(left: -70, top: -50, child: Icon(Icons.sports_soccer, size: 260, color: Color(0x1A167BB2))),
+          const Positioned(right: -60, top: 150, child: Icon(Icons.sports_volleyball, size: 190, color: Color(0x14167BB2))),
+          const Positioned(right: -70, bottom: -60, child: Icon(Icons.sports_basketball, size: 290, color: Color(0x1A167BB2))),
+          const Positioned(left: -40, bottom: 90, child: Icon(Icons.pool, size: 170, color: Color(0x14167BB2))),
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -153,7 +152,7 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 420),
                   padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28)),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28), border: Border.all(color: Renk.cizgi), boxShadow: [BoxShadow(color: Renk.ana.withValues(alpha: 0.16), blurRadius: 30, offset: const Offset(0, 14))]),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Center(child: ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.asset('assets/logo.png', width: 112, height: 112))),
                     const SizedBox(height: 16),
@@ -228,17 +227,17 @@ class _KabukState extends State<Kabuk> {
     final api = widget.api;
     if (_ben.isEmpty) {
       return Scaffold(
-        backgroundColor: Renk.lacivert,
+        backgroundColor: Renk.zemin,
         body: Center(
           child: _mesgul
-              ? const CircularProgressIndicator(color: Colors.white)
+              ? const CircularProgressIndicator()
               : Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_hata ?? M.islemOlmadi, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+                    Text(_hata ?? M.islemOlmadi, textAlign: TextAlign.center, style: const TextStyle(color: Renk.yazi)),
                     const SizedBox(height: 16),
                     FilledButton(onPressed: _yukle, child: const Text(M.yenile)),
-                    TextButton(onPressed: () => api.cikis(), child: const Text(M.cikis, style: TextStyle(color: Colors.white))),
+                    TextButton(onPressed: () => api.cikis(), child: const Text(M.cikis)),
                   ]),
                 ),
         ),
@@ -247,23 +246,37 @@ class _KabukState extends State<Kabuk> {
     final rol = '${_ben['role']}';
     final yonetici = rol == 'admin';
     final saha = yonetici || rol == 'coach';
+    const evSekmesi = NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: M.anaSayfa);
+    const takvimSekmesi = NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: M.takvim);
     final sekmeler = <(NavigationDestination, Widget)>[
-      (const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: M.anaSayfa), OzetSayfasi(api: api, ben: _ben, kulup: _kulup)),
-      (const NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: M.takvim), TakvimSayfasi(api: api, rol: rol)),
+      (evSekmesi, OzetSayfasi(api: api, ben: _ben, kulup: _kulup)),
+      (NavigationDestination(icon: Icon(bransSimgesi('${api.brans['key']}')), label: api.bransMetni('events_label', M.maclar)), MaclarSayfasi(api: api, rol: rol, kulupAdi: '${_kulup['name']}')),
       if (saha) (NavigationDestination(icon: const Icon(Icons.groups_outlined), selectedIcon: const Icon(Icons.groups), label: api.bransMetni('roster_label', M.kadro)), KadroSayfasi(api: api, yonetici: yonetici)),
-      if (!yonetici) (NavigationDestination(icon: Icon(bransSimgesi('${api.brans['key']}')), label: api.bransMetni('events_label', M.maclar)), MaclarSayfasi(api: api, rol: rol, kulupAdi: '${_kulup['name']}')),
+      // Yöneticide takvim ana sayfadaki karttan ve Daha sayfasından açılır.
+      if (!yonetici) (takvimSekmesi, TakvimSayfasi(api: api, rol: rol)),
       if (!saha || yonetici) (const NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: M.aidat), yonetici ? AidatSayfasi(api: api) : VeliAidatSayfasi(api: api)),
       (const NavigationDestination(icon: Icon(Icons.menu), label: M.daha), DahaSayfasi(api: api, ben: _ben, kulup: _kulup, yenile: _yukle)),
     ];
     final secili = _sekme < sekmeler.length ? _sekme : 0;
     return Scaffold(
       body: KeyedSubtree(key: ValueKey(secili), child: sekmeler[secili].$2),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: secili,
-        backgroundColor: Colors.white,
-        indicatorColor: Color.lerp(Renk.ana, Colors.white, 0.82),
-        onDestinationSelected: (i) => setState(() => _sekme = i),
-        destinations: [for (final s in sekmeler) s.$1],
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: Renk.cizgi))),
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            iconTheme: WidgetStateProperty.resolveWith((d) => IconThemeData(color: d.contains(WidgetState.selected) ? Renk.ana : Renk.yazi)),
+            labelTextStyle: WidgetStateProperty.resolveWith((d) => TextStyle(fontSize: 12, color: d.contains(WidgetState.selected) ? Renk.ana : Renk.yazi, fontWeight: d.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600)),
+          ),
+          child: NavigationBar(
+            height: 72,
+            selectedIndex: secili,
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.white,
+            indicatorColor: Renk.soluk,
+            onDestinationSelected: (i) => setState(() => _sekme = i),
+            destinations: [for (final s in sekmeler) s.$1],
+          ),
+        ),
       ),
     );
   }
@@ -287,40 +300,13 @@ class DahaSayfasi extends StatelessWidget {
         onTap: ac,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(children: [
-          Container(width: 40, height: 40, decoration: BoxDecoration(color: const Color(0xFFE8F1FA), borderRadius: BorderRadius.circular(12)), child: Icon(simge, color: Renk.ana)),
+          SimgeRozeti(simge, boyut: 42),
           const SizedBox(width: 12),
-          Expanded(child: Text(baslik, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Renk.lacivert))),
-          const Icon(Icons.chevron_right, color: Renk.gri),
+          Expanded(child: Text(baslik, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Renk.yazi))),
+          Icon(Icons.chevron_right, color: Renk.ana),
         ]),
       ),
     );
-  }
-
-  Future<void> _logo(BuildContext context) async {
-    final secim = await showModalBottomSheet<String>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(padding: const EdgeInsets.only(top: 20, bottom: 8), child: KulupArmasi(api: api, boyut: 112)),
-          ListTile(leading: const Icon(Icons.photo_library), title: const Text(M.logoSecin), onTap: () => Navigator.pop(c, 'sec')),
-          if (kulup['logo_v'] != null) ListTile(leading: const Icon(Icons.delete_outline), title: const Text(M.logoKaldir), onTap: () => Navigator.pop(c, 'kaldir')),
-        ]),
-      ),
-    );
-    if (secim == null) return;
-    try {
-      if (secim == 'kaldir') {
-        await api.istek('club/logo', method: 'POST', govde: {'remove': true});
-      } else {
-        final dosya = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, maxHeight: 800);
-        if (dosya == null) return;
-        await api.istek('club/logo', method: 'POST', govde: {'image_base64': base64Encode(await dosya.readAsBytes())});
-      }
-      await yenile();
-      if (context.mounted) bilgiGoster(context, M.kaydedildi);
-    } catch (e) {
-      if (context.mounted) bilgiGoster(context, e.toString());
-    }
   }
 
   @override
@@ -335,8 +321,8 @@ class DahaSayfasi extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${ben['full_name']}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-              Text('${M.roller[rol] ?? rol} · ${kulup['name']} · ${api.bransMetni('label', '')}', style: const TextStyle(color: Renk.acikMavi, fontSize: 13)),
+              Text('${ben['full_name']}', style: const TextStyle(color: Renk.yazi, fontSize: 21, fontWeight: FontWeight.w900)),
+              Text('${M.roller[rol] ?? rol} · ${kulup['name']} · ${api.bransMetni('label', '')}', style: TextStyle(color: Renk.ana, fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
           ),
         ]),
@@ -344,6 +330,7 @@ class DahaSayfasi extends StatelessWidget {
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
           const Baslik(M.uygulama),
+          _satir(Icons.calendar_month, M.takvim, () => _ac(context, TakvimSayfasi(api: api, rol: rol))),
           if (yonetici) _satir(bransSimgesi('${api.brans['key']}'), api.bransMetni('events_label', M.maclar), () => _ac(context, MaclarSayfasi(api: api, rol: rol, kulupAdi: '${kulup['name']}'))),
           _satir(Icons.newspaper, M.haberler, () => _ac(context, HaberlerSayfasi(api: api, rol: rol))),
           _satir(Icons.notifications_outlined, M.bildirimler, () => _ac(context, BildirimlerSayfasi(api: api, rol: rol))),
@@ -353,12 +340,12 @@ class DahaSayfasi extends StatelessWidget {
           if (yonetici) _satir(Icons.volunteer_activism_outlined, M.muafListesi, () => _ac(context, MuafSayfasi(api: api))),
           if (yonetici) ...[
             const Baslik(M.yonetim),
+            _satir(Icons.palette, M.gorunum, () => _ac(context, GorunumSayfasi(api: api, yenile: yenile))),
             _satir(Icons.rule, M.duzeltmeler, () => _ac(context, DuzeltmelerSayfasi(api: api))),
             _satir(Icons.badge_outlined, M.uyeler, () => _ac(context, UyelerSayfasi(api: api))),
             _satir(Icons.category_outlined, M.gruplar, () => _ac(context, GruplarSayfasi(api: api))),
             _satir(Icons.place_outlined, M.sahalar, () => _ac(context, SahalarSayfasi(api: api))),
             _satir(Icons.schedule, M.idmanSaatleri, () => _ac(context, SaatlerSayfasi(api: api))),
-            _satir(Icons.add_photo_alternate_outlined, M.logo, () => _logo(context)),
             _satir(Icons.settings_outlined, M.kulupAyarlari, () => _ac(context, KulupAyarSayfasi(api: api, kulup: kulup))),
           ],
           const Baslik(M.hesap),
