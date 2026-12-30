@@ -76,6 +76,8 @@ jobs:
                       keyPassword = "android"
                   }
               }
+              // Eklentiler bütün işlemci türlerini getirir; telefonlarda kullanılmayanlar dosyayı büyütür
+              packaging { jniLibs { excludes += listOf("lib/x86/**", "lib/x86_64/**") + (if (System.getenv("YALNIZ_ARM64") == "1") listOf("lib/armeabi-v7a/**") else emptyList()) } }
           }
           EOF
       - name: APK derle
@@ -100,7 +102,7 @@ jobs:
         working-directory: app
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/bulut-spor-kulubum-butun-telefonlar.apk
-          flutter build apk --release --target-platform android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
+          YALNIZ_ARM64=1 flutter build apk --release --target-platform android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/bulut-spor-kulubum.apk
           ls -l /tmp/*.apk
       - name: İki APK da sabit anahtarla mı imzalı
