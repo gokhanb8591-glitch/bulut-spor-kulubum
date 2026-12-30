@@ -30,6 +30,7 @@ void bilgiGoster(BuildContext context, String mesaj) {
 Future<ImageSource?> fotoKaynagiSec(BuildContext context) {
   return showModalBottomSheet<ImageSource>(
     context: context,
+    useRootNavigator: true,
     builder: (c) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.photo_camera_rounded), title: const Text(M.kameradan), onTap: () => Navigator.pop(c, ImageSource.camera)),
@@ -81,8 +82,8 @@ Future<bool> formAc(
   String? aciklama,
   required Future<void> Function(Json degerler) kaydet,
 }) async {
-  final r = await Navigator.push<bool>(
-    context,
+  // Form tam ekran açılır; alt menüye dokunup yazılanları kaybetmek mümkün olmasın.
+  final r = await Navigator.of(context, rootNavigator: true).push<bool>(
     MaterialPageRoute(builder: (_) => FormSayfasi(baslik: baslik, alanlar: alanlar, ilk: ilk ?? <String, dynamic>{}, aciklama: aciklama, kaydet: kaydet)),
   );
   return r == true;

@@ -34,6 +34,8 @@ class Api {
   static const _depo = FlutterSecureStorage();
   static const _anahtarKey = 'bsk_oturum_v1';
   static const _sunucuKey = 'bsk_sunucu_v1';
+  static const _kodKey = 'bsk_kulup_kodu_v1';
+  static const _telefonKey = 'bsk_telefon_v1';
   String? _anahtar;
   String sunucu = Ayarlar.varsayilanSunucu;
   bool get girisli => _anahtar != null;
@@ -44,6 +46,12 @@ class Api {
 
   /// Kulübün branş şablonu (mevkiler, terimler). Giriş sonrası `me` yanıtından doldurulur.
   Json brans = {};
+
+  /// Bu kişinin geçebildiği branşlar (kulübün lisansındakiler).
+  List<Json> branslar = [];
+
+  /// Oturum sahibinin rolü.
+  String rol = '';
   String bransMetni(String anahtar, String yedek) => brans[anahtar] == null ? yedek : '${brans[anahtar]}';
   List<String> get mevkiler => [for (final m in (brans['positions'] is List ? brans['positions'] as List : const [])) '$m'];
 
@@ -115,7 +123,7 @@ class Api {
       if (yanit.statusCode < 200 || yanit.statusCode >= 300 || zarf['success'] != true) {
         if (yanit.statusCode == 401 && onizleme) {
           onizlemeBitir();
-        } else if (yanit.statusCode == 401 && yol != 'login') {
+        } else if (yanit.statusCode == 401 && yol != 'login' && yol != 'login-code') {
           _anahtar = null;
           await _depo.delete(key: _anahtarKey);
           oturumDegisti.add(null);
@@ -136,11 +144,27 @@ class Api {
     }
   }
 
+  /// Girişte son yazılan kulüp kodu ve telefon. Şifre saklanmaz.
+  Future<(String, String)> sonGiris() async => (await _depo.read(key: _kodKey) ?? '', await _depo.read(key: _telefonKey) ?? '');
+
+  /// Kodun kime ait olduğunu sorar; kod harcanmaz.
+  Future<Json> kodSor(String kod) => istek('login-code', method: 'POST', govde: {'code': kod});
+  Future<void> kodlaGir(String kod, String sifre) async {
+    final veri = await istek('login-code', method: 'POST', govde: {'code': kod, 'password': sifre});
+    await _oturumAc(veri, '${veri['club_code']}', '${veri['phone']}');
+  }
+
   Future<void> giris(String kulupKodu, String telefon, String sifre) async {
     final veri = await istek('login', method: 'POST', govde: {'club_code': kulupKodu.trim(), 'phone': telefon.trim(), 'password': sifre});
+    await _oturumAc(veri, kulupKodu.trim(), telefon.trim());
+  }
+
+  Future<void> _oturumAc(Json veri, String kulupKodu, String telefon) async {
     final anahtar = jsonHarita(veri['auth'])['access_token']?.toString() ?? '';
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(anahtar)) throw const ApiHatasi(M.gecersizYanit);
     await _depo.write(key: _anahtarKey, value: anahtar);
+    await _depo.write(key: _kodKey, value: kulupKodu);
+    await _depo.write(key: _telefonKey, value: telefon);
     _anahtar = anahtar;
     oturumDegisti.add(null);
   }

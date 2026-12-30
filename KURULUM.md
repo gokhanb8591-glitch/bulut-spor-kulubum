@@ -18,9 +18,16 @@ PHP sürümü 8.1'den eskiyse cPanel > "Select PHP Version" (ya da "MultiPHP Man
 - `https://ALANADINIZ/bulut/api.php?r=me` adresi `{"success":false,"message":"Oturum açmanız gerekiyor."}` yazıyorsa sunucu çalışıyor.
 - `https://ALANADINIZ/bulut/sunucu/config.php` adresi "403 Forbidden" vermeli. Vermiyorsa barındırma `.htaccess` dosyasını uygulamıyor demektir; bana haber verin.
 
-## Sonradan yeni kulüp açmak
+## Sonradan: yeni kulüp, lisans, unutulan yönetici şifresi
 
-`public_html/bulut/sunucu/config.php` dosyasında `'setup_key' => ''` satırına en az 16 karakterlik bir anahtar yazın, `kur.php` sayfasını açıp anahtarla kulübü ekleyin, sonra satırı yeniden boşaltın.
+`public_html/bulut/sunucu/config.php` dosyasında `'setup_key' => ''` satırına en az 16 karakterlik bir anahtar yazın ve `https://ALANADINIZ/bulut/kur.php` sayfasını açın. Sayfada şunlar yapılır:
+
+- **Yeni kulüp:** kulübü ve yöneticisini açar.
+- **Kulüp lisansı:** kulübün hangi branşları kullanacağını ve her branşta kaç veli, sporcu ve hocanın giriş yapabileceğini belirler. İşaretlenmeyen branşa kulüp ulaşamaz; kayıtları silinmez.
+- **Yönetici şifresini unuttu:** yöneticiye tek kullanımlık giriş kodu verir.
+- **WebFabrik lisans paneli:** panel hazır olduğunda verdiği anahtar buraya yazılır, yetkiler bundan sonra panelden gelir.
+
+İşiniz bitince sayfanın altındaki "Sayfayı kilitle" düğmesine basın.
 
 ## Güncelleme
 

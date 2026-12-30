@@ -480,31 +480,106 @@ check('saha adresi https dışında bağlantı kabul etmez, eski uygulama adresi
 $cn = (string)$cc['full_name']; handle('POST', 'athletes/erase', [], ['id' => $cc['id'], 'confirm_name' => $cn], $B);
 check('silinen sporcunun yanıtı ve hocadaki bildirimi de gider', !q('SELECT 1 FROM training_replies WHERE athlete_id=?', [$cc['id']])->fetchColumn() && !q("SELECT 1 FROM notifications WHERE club_id=? AND kind='reply' AND title LIKE ?", [$clubB, "%$cn%"])->fetchColumn());
 
-// ---- 20) Branş seçimi ----
-$me = fn(string $t) => handle('GET', 'me', [], [], $t);
-check('branş listesi yalnız yöneticiye açık', count(handle('GET', 'sports', [], [], $B)['rows']) === count(SPORTS) && call('GET', 'sports', [], [], $pB)[0] === 403);
-check('veli ve hoca branş değiştiremez', call('POST', 'club/sport', [], ['sport' => 'football'], $pB)[0] === 403 && call('POST', 'club/sport', [], ['sport' => 'football'], $coachB)[0] === 403);
+// ---- 20) Branş seçimi ve lisans ----
+$me = fn(string $t) => handle('GET', 'me', [], [], $t); $ac = fn(int $kulup, array $s, bool $aktif = true, ?string $son = null) => license_apply($kulup, $s, $aktif, $son);
+$sinirsiz = ['parent' => null, 'athlete' => null, 'coach' => null]; $B2 = login('kulup-b', '5550000001');
+check('kulüp yalnız lisansındaki branşı görür', array_column(handle('GET', 'sports', [], [], $B)['rows'], 'key') === ['basketball'] && array_column($me($B)['sports'], 'key') === ['basketball'] && call('GET', 'sports', [], [], $pB)[0] === 403);
+check('tek branşlı kulübe branş sorulmaz', (int)$me($B)['club']['sport_confirmed'] === 1);
+check('lisansta olmayan branş seçilemez', call('POST', 'club/sport', [], ['sport' => 'football'], $B)[0] === 403 && $me($B)['sport']['key'] === 'basketball');
+check('lisansta olmayan branşa grup açılamaz', call('POST', 'groups', [], ['name' => 'Kaçak', 'sport' => 'football'], $B)[0] === 403);
+$ac($clubB, ['basketball' => $sinirsiz, 'football' => $sinirsiz]);
+check('ikinci branş lisansa eklenince görünür', array_column(handle('GET', 'sports', [], [], $B)['rows'], 'key') === ['football', 'basketball'] && (int)$me($B)['club']['sport_confirmed'] === 0);
+check('A kulübünün lisansı değişmez', array_column(handle('GET', 'sports', [], [], $A)['rows'], 'key') === ['basketball']);
+check('veli branş değiştiremez, hoca grubu olmayan branşa geçemez', call('POST', 'club/sport', [], ['sport' => 'football'], $pB)[0] === 403 && call('POST', 'club/sport', [], ['sport' => 'football'], $coachB)[0] === 403);
 check('geçersiz branş reddedilir', call('POST', 'club/sport', [], ['sport' => 'x'], $B)[0] === 400);
-handle('POST', 'club/theme', [], ['mode' => 'original'], $B);
-$onceA = $me($A)['club']; $m0 = array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position', 'id');
+handle('POST', 'club/theme', [], ['mode' => 'original'], $B); $basket = array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position', 'id');
 $r = handle('POST', 'club/sport', [], ['sport' => 'football'], $B);
 check('branş değişir, seçim yapılmış sayılır ve rengi gelir', $r['sport']['key'] === 'football' && (int)$r['club']['sport_confirmed'] === 1 && $renk($B) === SPORTS['football']['colors']);
-check('branş yalnız o kulüpte değişir', $me($A)['club'] === $onceA && (int)$onceA['sport_confirmed'] === 0);
-check('eski branşın mevkisi gösterilmez', !array_filter(array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position'), fn($p) => $p !== '' && !in_array($p, SPORTS['football']['positions'], true)));
-handle('POST', 'club/theme', [], ['mode' => 'custom', 'color_primary' => '#123456', 'color_secondary' => '#FFFFFF'], $B);
+check('yeni branş boş başlar, eski branşın kaydı karışmaz', !handle('GET', 'groups', [], [], $B)['rows'] && !handle('GET', 'athletes', [], [], $B)['rows'] && !handle('GET', 'matches', ['scope' => 'past'], [], $B)['rows'] && !handle('GET', 'dues', [], [], $B)['rows'] && handle('GET', 'home', [], [], $B)['stats']['athletes'] === 0);
+check('diğer oturumun baktığı branş değişmez', handle('GET', 'athletes', [], [], $B2)['rows'] || $me($B2)['sport']['key'] === 'football');
+$fg = handle('POST', 'groups', [], ['name' => 'U12 Futbol'], $B)['id'];
+check('yeni grup bakılan branşa açılır', handle('GET', 'groups', [], [], $B)['rows'][0]['sport'] === 'football' && count(handle('GET', 'groups', ['all' => 1], [], $B)['rows']) > 1);
+check('mevki sporcunun branşına göre denetlenir', call('POST', 'athletes', [], ['full_name' => 'Fut Bolcu', 'birth_date' => '2015-01-01', 'group_id' => $fg, 'position' => 'Pivot'], $B)[0] === 400);
+$fs = handle('POST', 'athletes', [], ['full_name' => 'Fut Bolcu', 'birth_date' => '2015-01-01', 'group_id' => $fg, 'position' => 'Kaleci', 'guardian_name' => 'Fut Veli', 'guardian_phone' => '5557770001'], $B);
+check('yeni veliye giriş kodu verilir', (bool)preg_match('/^[2-9A-Z]{4}-[2-9A-Z]{4}$/', (string)$fs['parent_login_code']));
+$fm = handle('POST', 'matches', [], ['group_id' => $fg, 'opponent' => 'Rakip FK', 'match_date' => date('Y-m-d', strtotime('+3 days')), 'start_time' => '12:00'], $B)['id'];
 handle('POST', 'club/sport', [], ['sport' => 'basketball'], $B);
-check('elle seçilen renk branş değişince korunur', $renk($B) === ['#123456', '#FFFFFF']);
-check('eski branşa dönülünce mevkiler geri gelir', array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position', 'id') === $m0);
-q("UPDATE clubs SET code='ornek' WHERE id=?", [$clubB]);
-$demoMac = function (string $scope) use ($B) { return handle('GET', 'matches', ['scope' => $scope], [], $B)['rows']; };
-handle('POST', 'club/sport', [], ['sport' => 'football'], $B); $g3 = array_values(array_filter($demoMac('past'), fn($x) => $x['opponent'] === 'Çınar SK'));
-check('örnek kulüpte skor ve saha branşa uyar', $g3 && (int)$g3[0]['our_score'] === 3 && $g3[0]['place'] === 'Merkez Saha');
-handle('POST', 'club/sport', [], ['sport' => 'swimming'], $B); $g3 = array_values(array_filter($demoMac('past'), fn($x) => $x['title'] === 'Kış Kupası'));
-check('örnek kulüp bireysel branşta derece gösterir', $g3 && $g3[0]['our_score'] === null && $g3[0]['result_note'] === '2 altın, 1 gümüş' && $g3[0]['place'] === 'Merkez Havuz' && $g3[0]['opponent'] === '');
-$hepsiOlur = true; foreach (array_keys(SPORTS) as $k) $hepsiOlur = $hepsiOlur && call('POST', 'club/sport', [], ['sport' => $k], $B)[0] === 200 && call('GET', 'home', [], [], $B)[0] === 200; check('her branşa geçilir', $hepsiOlur);
-
-handle('POST', 'club/sport', [], ['sport' => 'taekwondo'], $B); foreach (['match_squad', 'club_matches'] as $tb) q("DELETE FROM $tb WHERE club_id=?", [$clubB]);
-check('örnek veri bireysel branşta da yüklenir', call('POST', 'demo/fill', [], [], $B)[0] === 200 && $me($B)['sport']['key'] === 'taekwondo' && in_array('Kış Kupası', array_column($demoMac('past'), 'title'), true));
+check('branşa dönülünce kayıtlar aynen durur', array_column(handle('GET', 'athletes', [], [], $B)['rows'], 'position', 'id') === $basket && $renk($B) === SPORTS['basketball']['colors']);
+check('bildirimden diğer yetkili branşın maçı açılır', handle('GET', 'match', ['id' => $fm], [], $B)['match']['sport'] === 'football' && !in_array($fm, $idsA(handle('GET', 'matches', [], [], $B)['rows']), true));
+handle('POST', 'club/theme', [], ['mode' => 'custom', 'color_primary' => '#123456', 'color_secondary' => '#FFFFFF'], $B); handle('POST', 'club/sport', [], ['sport' => 'football'], $B);
+check('elle seçilen renk branş değişince korunur', $renk($B) === ['#123456', '#FFFFFF']); handle('POST', 'club/sport', [], ['sport' => 'basketball'], $B);
+// Kod ile giriş
+$kod = $fs['parent_login_code']; $kim = handle('POST', 'login-code', [], ['code' => strtolower($kod)], null);
+check('kod kime ait olduğunu söyler, oturum vermez', $kim['full_name'] === 'Fut Veli' && $kim['club_code'] === 'kulup-b' && !isset($kim['auth']));
+check('kısa şifre kodu harcamaz', call('POST', 'login-code', [], ['code' => $kod, 'password' => 'kisa'])[0] === 400);
+$pF = handle('POST', 'login-code', [], ['code' => $kod, 'password' => 'yenisifre1'], null)['auth']['access_token'];
+check('kodla giren veli kendi çocuğunu görür', array_column(handle('GET', 'athletes', [], [], $pF)['rows'], 'full_name') === ['Fut Bolcu'] && $me($pF)['sport']['key'] === 'football' && login('kulup-b', '5557770001', 'yenisifre1') !== '');
+check('kod ikinci kez kullanılamaz', call('POST', 'login-code', [], ['code' => $kod, 'password' => 'baskasifre'])[0] === 401);
+$pFid = $me($pF)['user']['id']; $k1 = handle('POST', 'users/password', [], ['id' => $pFid], $B)['login_code']; $k2 = handle('POST', 'users/password', [], ['id' => array_values(array_filter(handle('GET', 'users', ['role' => 'parent'], [], $B)['rows'], fn($x) => !in_array((int)$x['id'], [$me($pB)['user']['id'], $pFid], true)))[0]['id']], $B)['login_code'];
+check('şifre sıfırlama da kod verir ve eski oturumu kapatır', $k1 !== $k2 && call('GET', 'me', [], [], $pF)[0] === 401); $pF = handle('POST', 'login-code', [], ['code' => $k1, 'password' => 'yenisifre1'], null)['auth']['access_token'];
+q('UPDATE login_codes SET expires_at=?', ['2020-01-01 00:00:00']); check('süresi geçen kod çalışmaz', call('POST', 'login-code', [], ['code' => $k2])[0] === 401);
+for ($i = 0; $i < 10; $i++) $son = call('POST', 'login-code', [], ['code' => 'AAAA-AAA' . ($i % 8 + 2)])[0]; check('kod denemesi sınırlıdır', $son === 429); q("DELETE FROM login_attempts WHERE login_key LIKE 'kod:%'");
+check('kod düz metin saklanmaz', !q('SELECT 1 FROM login_codes WHERE code_hash=?', [code_norm($k2)])->fetchColumn());
+// Sporcunun kendi hesabı
+check('sporcu hesabı telefon ister ve yalnız yönetici açar', call('POST', 'athletes/account', [], ['id' => $fs['id']], $B)[0] === 400 && call('POST', 'athletes/account', [], ['id' => $fs['id'], 'phone' => '5557770002'], $coachB)[0] === 403 && call('POST', 'athletes/account', [], ['id' => $fs['id'], 'phone' => '5557770002'], $A)[0] === 404);
+$sk = handle('POST', 'athletes/account', [], ['id' => $fs['id'], 'phone' => '5557770002'], $B); $sp = handle('POST', 'login-code', [], ['code' => $sk['login_code'], 'password' => 'sporcu123'], null)['auth']['access_token'];
+$ev = handle('GET', 'home', [], [], $sp);
+check('sporcu yalnız kendini görür', count($ev['children']) === 1 && (int)$ev['children'][0]['id'] === (int)$fs['id'] && count(handle('GET', 'athletes', [], [], $sp)['rows']) === 1 && in_array($fm, $idsA(handle('GET', 'matches', [], [], $sp)['rows']), true));
+$bs0 = (int)array_key_first($basket);
+check('sporcu borç, kasa ve başka sporcu göremez', (float)$ev['children'][0]['debt'] === 0.0 && !isset(handle('GET', 'athlete-card', ['id' => $fs['id']], [], $sp)['debt']) && call('GET', 'dues/athlete', ['athlete_id' => $fs['id']], [], $sp)[0] === 403 && call('GET', 'cash', [], [], $sp)[0] === 403 && call('GET', 'athlete-card', ['id' => $bs0], [], $sp)[0] === 404 && call('GET', 'users', [], [], $sp)[0] === 403);
+check('sporcuya bağlı hesabın rolü değişmez', call('POST', 'users', [], ['id' => $sk['user_id'], 'full_name' => 'x', 'phone' => '5557770002', 'role' => 'admin'], $B)[0] === 400);
+// Rol başına giriş hakkı
+check('kullanım branş ve role göre sayılır', array_intersect_key(license_usage($clubB)['football'], $sinirsiz) === ['parent' => 1, 'athlete' => 1, 'coach' => 0]);
+$ac($clubB, ['basketball' => $sinirsiz, 'football' => ['parent' => 1, 'athlete' => 1, 'coach' => 0]]);
+$yeni = handle('POST', 'athletes', [], ['full_name' => 'Fazla Çocuk', 'birth_date' => '2015-01-01', 'group_id' => $fg, 'guardian_name' => 'Fazla Veli', 'guardian_phone' => '5557770003'], $B);
+check('veli hakkı doluysa sporcu kaydedilir, veli hesabı açılmaz', $yeni['id'] > 0 && $yeni['parent_quota_full'] === 1 && $yeni['parent_user_id'] === null && license_usage($clubB)['football']['parent'] === 1);
+check('kardeş aynı veliyle hak harcamaz', handle('POST', 'athletes', [], ['full_name' => 'Fut Kardeş', 'birth_date' => '2016-01-01', 'group_id' => $fg, 'guardian_phone' => '5557770001'], $B)['parent_quota_full'] === 0);
+check('sporcu hakkı doluysa hesap açılmaz ve kayıt kalmaz', call('POST', 'athletes/account', [], ['id' => $yeni['id'], 'phone' => '5557770004'], $B)[0] === 409 && !q("SELECT 1 FROM users WHERE phone='5557770004'")->fetchColumn());
+check('hoca hakkı doluysa o branşa hoca bağlanmaz', call('POST', 'users', [], ['full_name' => 'H', 'phone' => '5557770005', 'role' => 'coach', 'group_ids' => [$fg]], $B)[0] === 409 && !q("SELECT 1 FROM users WHERE phone='5557770005'")->fetchColumn());
+check('diğer branşın hakkı etkilenmez', call('POST', 'users', [], ['full_name' => 'H', 'phone' => '5557770005', 'role' => 'coach', 'group_ids' => [(int)handle('GET', 'groups', [], [], $B)['rows'][0]['id']]], $B)[0] === 200);
+check('grubun branşı değiştirilerek sınır aşılamaz', call('POST', 'groups', [], ['id' => (int)handle('GET', 'groups', [], [], $B)['rows'][0]['id'], 'name' => 'Taşınan', 'sport' => 'football'], $B)[0] === 409);
+$ac($clubB, ['basketball' => $sinirsiz, 'football' => ['parent' => 0, 'athlete' => 0, 'coach' => 0]]);
+check('sınır düşünce var olan hesap çalışır ve düzenlenir', call('GET', 'home', [], [], $pF)[0] === 200 && call('POST', 'athletes', [], ['id' => $fs['id'], 'full_name' => 'Fut Bolcu', 'birth_date' => '2015-01-01', 'group_id' => $fg, 'guardian_phone' => '5557770001'], $B)[0] === 200);
+check('yönetici kullanımı ve sınırı görür', (fn($x) => $x['usage']['parent'] === 1 && $x['limits']['parent'] === 0)(handle('GET', 'sports', [], [], $B)['rows'][0]));
+// Yetkisi kalkan branş
+$fid = (int)$fs['id']; $fAidat = (int)handle('POST', 'club/sport', [], ['sport' => 'football'], $B)['groups'][0]['id']; handle('POST', 'dues/generate', [], ['period' => date('Y-m')], $B); $chF = (int)q('SELECT id FROM dues_charges WHERE club_id=? AND athlete_id=?', [$clubB, $fid])->fetchColumn();
+$ac($clubB, ['basketball' => $sinirsiz]);
+$kapali = [call('GET', 'match', ['id' => $fm], [], $B), call('GET', 'athlete-card', ['id' => $fid], [], $B), call('GET', 'athlete-photo', ['id' => $fid], [], $B), call('GET', 'dues/athlete', ['athlete_id' => $fid], [], $B), call('GET', 'athlete-attendance', ['athlete_id' => $fid], [], $B),
+    call('POST', 'groups', [], ['id' => $fg, 'name' => 'x'], $B), call('POST', 'schedules', [], ['group_id' => $fg, 'weekday' => 1, 'start_time' => '10:00'], $B), call('POST', 'trainings', [], ['group_id' => $fg, 'training_date' => date('Y-m-d'), 'start_time' => '10:00'], $B), call('POST', 'matches', [], ['group_id' => $fg, 'opponent' => 'x', 'match_date' => date('Y-m-d'), 'start_time' => '10:00'], $B),
+    call('POST', 'matches/cancel', [], ['id' => $fm], $B), call('POST', 'news', [], ['title' => 'x', 'group_id' => $fg], $B), call('POST', 'dues/pay', [], ['charge_id' => $chF, 'amount' => 1], $B), call('POST', 'dues/custom', [], ['athlete_id' => $fid, 'amount' => 1], $B), call('POST', 'exemptions', [], ['athlete_id' => $fid], $B), call('POST', 'athletes/account', [], ['id' => $fid], $B),
+    call('POST', 'athletes', [], ['full_name' => 'x', 'birth_date' => '2015-01-01', 'group_id' => $fg], $B), call('GET', 'athlete-card', ['id' => $fid], [], $pF), call('GET', 'dues/athlete', ['athlete_id' => $fid], [], $pF), call('GET', 'child-trainings', ['athlete_id' => $fid], [], $sp)];
+check('yetkisi kalkan branşa yönetici, veli ve sporcu ulaşamaz: ' . implode(',', array_column($kapali, 0)), $chF > 0 && !array_filter($kapali, fn($r) => !in_array($r[0], [403, 404], true)));
+check('yetkisi kalkan branş listelerde yok, bakılan branş kendiliğinden değişir', $me($B)['sport']['key'] === 'basketball' && !in_array($fid, $idsA(handle('GET', 'athletes', [], [], $B)['rows']), true) && !handle('GET', 'athletes', [], [], $pF)['rows'] && !handle('GET', 'home', [], [], $sp)['children'] && !in_array('U12 Futbol', array_column(handle('GET', 'groups', ['all' => 1], [], $B)['rows'], 'name'), true));
+$ac($clubB, ['basketball' => $sinirsiz, 'football' => $sinirsiz]);
+q('UPDATE clubs SET color_primary=?,color_secondary=? WHERE id=?', [...SPORTS['basketball']['colors'], $clubB]); check('veli çocuğunun branşının rengini görür', $renk($pF) === SPORTS['football']['colors']);
+check('yetki geri gelince kayıtlar aynen durur', count(handle('GET', 'athletes', [], [], $pF)['rows']) === 2 && call('GET', 'athlete-card', ['id' => $fid], [], $B)[0] === 200);
+// Süre ve kapatma
+$ac($clubB, ['basketball' => $sinirsiz], true, date('Y-m-d H:i:s', time() - 60)); check('süresi dolan kulüp kapanır', call('GET', 'me', [], [], $B)[0] === 402 && call('GET', 'home', [], [], $coachB)[0] === 402 && call('GET', 'me', [], [], $A)[0] === 200);
+$ac($clubB, ['basketball' => $sinirsiz], false); check('lisansı kapatılan kulüp kapanır', call('GET', 'me', [], [], $B)[0] === 402);
+$ac($clubB, []); check('branş yetkisi olmayan kulüp kapalıdır', call('GET', 'me', [], [], $B)[0] === 402);
+$ac($clubB, ['basketball' => $sinirsiz], true, date('Y-m-d H:i:s', time() + 86400)); check('süresi süren kulüp açıktır', call('GET', 'me', [], [], $B)[0] === 200);
+// Lisans paneli bağlantısı
+$gelen = []; $yanit = null; App::$config['license_key'] = str_repeat('k', 32); App::$config['license_http'] = function ($url, $key, $body) use (&$gelen, &$yanit) { $gelen[] = [$url, $key, $body]; return $yanit; };
+$sorma = function () use ($clubB) { q('UPDATE clubs SET license_next_sync=NULL,license_asked_at=NULL WHERE id=?', [$clubB]); }; $lim = fn($p, $a, $c) => ['parent' => $p, 'athlete' => $a, 'coach' => $c];
+$sorma(); $yanit = ['ok' => true, 'known' => true, 'active' => true, 'until' => (time() + 86400) * 1000, 'sports' => [['key' => 'basketball', 'limits' => $lim(100, 50, 20)], ['key' => 'tennis', 'limits' => $lim(null, 0, 5)], ['key' => 'bilinmeyen', 'limits' => $lim(1, 1, 1)]]];
+$m1 = $me($B); check('panelin verdiği branşlar ve sınırlar uygulanır', array_column($m1['sports'], 'key') === ['basketball', 'tennis'] && license_sports($clubB) === ['basketball' => $lim(100, 50, 20), 'tennis' => $lim(null, 0, 5)]);
+$gB1 = json_encode($gelen[0][2], JSON_UNESCAPED_UNICODE); check('panele yalnız kulüp kodu ve sayılar gider', $gelen[0][1] === str_repeat('k', 32) && $gelen[0][2]['club']['code'] === 'kulup-b' && array_keys($gelen[0][2]) === ['club', 'catalog', 'usage'] && !str_contains($gB1, '555') && !str_contains($gB1, 'Fut Veli'));
+$n = count($gelen); $me($B); $me($B); check('panele her istekte sorulmaz', count($gelen) === $n);
+$lisansli = license_sports($clubB);
+foreach ([null, ['ok' => false], ['ok' => true, 'known' => false], ['ok' => true, 'known' => true, 'active' => true, 'until' => null], ['ok' => true, 'known' => true, 'active' => true, 'until' => null, 'sports' => [['key' => 'football']]], ['ok' => true, 'known' => true, 'active' => true, 'until' => null, 'sports' => [['key' => 'football', 'limits' => ['parent' => 5]]]]] as $i => $bozuk) { $sorma(); $yanit = $bozuk; $me($B); check("panel yanıtı yok ya da eksikse eldeki lisans kalır ($i)", license_sports($clubB) === $lisansli); }
+$ac($clubB, ['basketball' => $sinirsiz], false); q('UPDATE clubs SET license_next_sync=?,license_asked_at=? WHERE id=?', [date('Y-m-d H:i:s', time() + 800), date('Y-m-d H:i:s', time() - 70), $clubB]); $yanit = ['ok' => true, 'known' => true, 'active' => true, 'until' => null, 'sports' => [['key' => 'basketball', 'limits' => $sinirsiz]]];
+check('panelden açılan kulüp beklemeden açılır', call('GET', 'me', [], [], $B)[0] === 200); $n = count($gelen); handle('GET', 'sports', [], [], $B); check('elle yenileme de dakikada birden sık sormaz', count($gelen) === $n); unset(App::$config['license_key'], App::$config['license_http']);
+// Örnek kulüpte branş başına uydurma kayıt
+q("UPDATE clubs SET code='ornek' WHERE id=?", [$clubB]); $ac($clubB, array_fill_keys(array_keys(SPORTS), $sinirsiz)); $dolu = [];
+foreach (array_diff(array_keys(SPORTS), ['football']) as $k) { $c = call('POST', 'club/sport', [], ['sport' => $k], $B); $h = $c[0] === 200 ? call('GET', 'home', [], [], $B) : $c; $dolu[$k] = $h[0] === 200 && $h[1]['stats']['athletes'] > 0 && $h[1]['next_match'] !== null && $h[1]['last_match'] !== null && ($h[1]['last_match']['opponent'] === '') === !SPORTS[$k]['team']; }
+check('örnek kulüpte her branş kendi kaydıyla açılır: ' . implode(',', array_keys(array_filter($dolu, fn($x) => !$x))), !in_array(false, $dolu, true));
+$say = (int)q('SELECT COUNT(*) FROM athletes WHERE club_id=?', [$clubB])->fetchColumn(); handle('POST', 'club/sport', [], ['sport' => 'tennis'], $B); check('ikinci geçişte yeniden kayıt eklenmez', $say === (int)q('SELECT COUNT(*) FROM athletes WHERE club_id=?', [$clubB])->fetchColumn());
+check('iki branşta çocuğu olan veli hepsini birlikte görür', count(array_unique(array_column(handle('GET', 'home', [], [], handle('POST', 'preview', [], ['user_id' => (int)q("SELECT id FROM users WHERE club_id=? AND phone='5550000100'", [$clubB])->fetchColumn()], $B)['auth']['access_token'])['children'], 'sport'))) > 1);
+// Kurulumdan kalma, boş bölümü olan örnek kulüp basketbol dışındaki branşta doldurulur
+seed_demo('kulup-t'); $T = login('kulup-t', '5550000001'); $ct = (int)$me($T)['club']['id']; foreach (['match_squad', 'club_matches'] as $tb) q("DELETE FROM $tb WHERE club_id=?", [$ct]);
+q("UPDATE club_groups SET sport='taekwondo' WHERE club_id=?", [$ct]); q("UPDATE clubs SET sport='taekwondo' WHERE id=?", [$ct]); $ac($ct, ['taekwondo' => $sinirsiz]); q("UPDATE clubs SET code='x-b' WHERE id=?", [$clubB]); q("UPDATE clubs SET code='ornek' WHERE id=?", [$ct]);
+check('örnek veri bireysel branşta da yüklenir', call('POST', 'demo/fill', [], [], $T)[0] === 200 && $me($T)['sport']['key'] === 'taekwondo' && array_keys(license_sports($ct)) === ['taekwondo'] && (function () use ($T) { $x = array_values(array_filter(handle('GET', 'matches', ['scope' => 'past'], [], $T)['rows'], fn($m) => $m['title'] === 'Kış Kupası')); return $x && $x[0]['our_score'] === null && $x[0]['result_note'] === '2 altın, 1 gümüş' && $x[0]['opponent'] === ''; })());
+handle('POST', 'club/sport', [], ['sport' => 'basketball'], $B);
 
 // ---- 21) Yöneticinin veli ve hoca ekranını görmesi ----
 $kisiler = handle('GET', 'preview', [], [], $B)['rows']; $veliler = array_values(array_filter($kisiler, fn($k) => $k['role'] === 'parent')); $hocalar = array_values(array_filter($kisiler, fn($k) => $k['role'] === 'coach'));

@@ -15,15 +15,22 @@ const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
 /** Tek giriş noktası. Dönen dizi JSON "data" alanı olur; hata ApiError olarak fırlatılır. */
 function handle(string $method, string $route, array $query, array $body, ?string $token): array {
     if ($route === 'login' && $method === 'POST') return r_login($body);
+    if ($route === 'login-code' && $method === 'POST') return r_login_code($body);
     $u = auth_user($token);
     $key = $method . ' ' . $route;
+    if (license_sync($u['club_id'])) $u = auth_user($token);
+    if ($key !== 'POST logout' && ($lisans = license_error($u['club_id']))) {
+        // Yenilenen lisans beklemeden açılsın.
+        if (!license_sync($u['club_id'], true) || ($lisans = license_error($u['club_id']))) fail($lisans, 402);
+        $u = auth_user($token);
+    }
     // Yönetici başkasının ekranına yalnız bakar; onun adına yanıt veremez, kayıt değiştiremez.
-    if ($u['preview'] && $method !== 'GET' && $key !== 'POST logout') fail('Önizlemedesiniz, burada değişiklik yapılmaz.', 403);
+    if ($u['preview'] && $method !== 'GET' && !in_array($key, ['POST logout', 'POST club/sport'], true)) fail('Önizlemedesiniz, burada değişiklik yapılmaz.', 403);
     return match ($key) {
         'POST logout' => r_logout($token),
         'GET me' => r_me($u),
         'POST club' => r_club_save($u, $body),
-        'GET groups' => r_groups($u),
+        'GET groups' => r_groups($u, !empty($query['all'])),
         'POST groups' => r_group_save($u, $body),
         'GET venues' => r_venues($u),
         'POST venues' => r_venue_save($u, $body),
@@ -49,6 +56,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST corrections' => r_correction_request($u, $body),
         'POST corrections/decide' => r_correction_decide($u, $body),
         'GET athlete-attendance' => r_athlete_attendance($u, $query),
+        'POST athletes/account' => r_athlete_account($u, $body),
         'POST athletes/photo' => r_athlete_photo_save($u, $body),
         'GET athlete-photo' => r_athlete_photo($u, $query),
         'GET home' => r_home($u),
@@ -72,7 +80,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST club/logo' => r_club_logo_save($u, $body),
         'POST club/theme' => r_club_theme($u, $body),
         'GET sports' => r_sports($u),
-        'POST club/sport' => r_club_sport($u, $body),
+        'POST club/sport' => r_club_sport($u, $body, (string)$token),
         'GET preview' => r_preview_people($u),
         'POST preview' => r_preview_start($u, $body),
         'GET club-logo' => r_club_logo($u),
@@ -126,7 +134,13 @@ function r_logout(?string $token): array { q('DELETE FROM auth_tokens WHERE toke
 function r_me(array $u): array {
     $club = q('SELECT id,code,name,sport,sport_confirmed,logo_path,logo_colors,color_primary,color_secondary,currency,dues_amount,dues_day,passive_after_days,sibling_discount,dues_auto,iban,iban_name,pay_note,contact_phone FROM clubs WHERE id=?', [$u['club_id']])->fetch();
     $club['logo_v'] = photo_version($club['logo_path']); unset($club['logo_path']);
-    return ['user' => $u, 'club' => $club, 'sport' => sport_template($club['sport']), 'groups' => r_groups($u)['rows']];
+    $list = array_map('sport_template', user_sports($u));
+    // Tek branşlı kulüpte seçilecek bir şey yoktur.
+    if (count($list) === 1) $club['sport_confirmed'] = 1;
+    // Branşının rengini kullanan kulüp, hangi branşa bakılıyorsa onun rengini alır.
+    $renk = [strtoupper($club['color_primary']), strtoupper($club['color_secondary'])];
+    if (in_array($renk, array_column(array_intersect_key(SPORTS, license_sports($u['club_id'])), 'colors'), true)) [$club['color_primary'], $club['color_secondary']] = SPORTS[$u['sport']]['colors'];
+    return ['user' => $u, 'club' => $club, 'sport' => sport_template($u['sport']), 'sports' => $list, 'groups' => r_groups($u)['rows']];
 }
 
 // ---- Kulüp kurulumu ----------------------------------------------------------
@@ -158,10 +172,12 @@ function r_club_save(array $u, array $b): array {
     return r_me($u);
 }
 
-function r_groups(array $u): array {
+/** Bakılan branşın grupları; $all ise ulaşılabilen bütün branşların grupları. */
+function r_groups(array $u, bool $all = false): array {
     $args = [$u['club_id']];
-    $sql = 'SELECT id,name,birth_year_from,birth_year_to,is_active FROM club_groups g WHERE club_id=?' . group_filter_sql($u, 'g.id', $args) . ' ORDER BY name';
-    return ['rows' => q($sql, $args)->fetchAll()];
+    $rows = q('SELECT id,name,sport,birth_year_from,birth_year_to,is_active FROM club_groups g WHERE club_id=?' . group_filter_sql($u, 'g.id', $args, $all) . ' ORDER BY name', $args)->fetchAll();
+    foreach ($rows as &$r) $r['sport_label'] = sport_template($r['sport'])['label'];
+    return ['rows' => $rows];
 }
 function r_group_save(array $u, array $b): array {
     need_role($u, 'admin');
@@ -169,11 +185,15 @@ function r_group_save(array $u, array $b): array {
     $from = ($b['birth_year_from'] ?? '') === '' ? null : (int)$b['birth_year_from'];
     $to = ($b['birth_year_to'] ?? '') === '' ? null : (int)$b['birth_year_to'];
     $active = empty($b['is_active']) && array_key_exists('is_active', $b) ? 0 : 1;
-    $id = (int)($b['id'] ?? 0);
-    $dupe = q('SELECT id FROM club_groups WHERE club_id=? AND name=? AND id<>?', [$u['club_id'], $name, $id])->fetchColumn();
-    if ($dupe) fail('Bu adla bir grup var.', 409);
-    if ($id) { club_row($u, 'club_groups', $id); q('UPDATE club_groups SET name=?,birth_year_from=?,birth_year_to=?,is_active=? WHERE club_id=? AND id=?', [$name, $from, $to, $active, $u['club_id'], $id]); }
-    else { q('INSERT INTO club_groups(club_id,name,birth_year_from,birth_year_to,is_active) VALUES(?,?,?,?,?)', [$u['club_id'], $name, $from, $to, $active]); $id = (int)App::$pdo->lastInsertId(); }
+    $id = (int)($b['id'] ?? 0); $old = $id ? club_row($u, 'club_groups', $id) : null; if ($old) need_group($u, $id);
+    // Branş gönderilmezse var olan grubun branşı, yeni grupta bakılan branş geçerlidir.
+    $sport = (string)($b['sport'] ?? '') ?: ($old['sport'] ?? $u['sport']);
+    if (!in_array($sport, user_sports($u), true)) fail('Bu branş için lisansınız yok.', 403);
+    $dupe = q('SELECT sport FROM club_groups WHERE club_id=? AND name=? AND id<>?', [$u['club_id'], $name, $id])->fetchColumn();
+    if ($dupe !== false) fail($dupe === $sport ? 'Bu adla bir grup var.' : 'Bu ad başka bir branşın grubunda kullanılıyor. Branşı ekleyin, ör. ' . $name . ' ' . SPORTS[$sport]['label'] . '.', 409);
+    if ($old && $old['sport'] !== $sport) license_guard($u, fn() => q('UPDATE club_groups SET sport=? WHERE club_id=? AND id=?', [$sport, $u['club_id'], $id]));
+    if ($id) { q('UPDATE club_groups SET sport=?,name=?,birth_year_from=?,birth_year_to=?,is_active=? WHERE club_id=? AND id=?', [$sport, $name, $from, $to, $active, $u['club_id'], $id]); }
+    else { q('INSERT INTO club_groups(club_id,sport,name,birth_year_from,birth_year_to,is_active) VALUES(?,?,?,?,?,?)', [$u['club_id'], $sport, $name, $from, $to, $active]); $id = (int)App::$pdo->lastInsertId(); }
     audit($u, 'group.save', 'group', $id);
     return ['id' => $id];
 }
@@ -206,7 +226,7 @@ function r_schedules(array $u, array $qy): array {
 }
 function r_schedule_save(array $u, array $b): array {
     need_role($u, 'admin');
-    $group = (int)($b['group_id'] ?? 0); club_row($u, 'club_groups', $group);
+    $group = (int)($b['group_id'] ?? 0); club_row($u, 'club_groups', $group); need_group($u, $group);
     $venue = empty($b['venue_id']) ? null : (int)$b['venue_id']; if ($venue) club_row($u, 'venues', $venue);
     $weekday = (int)($b['weekday'] ?? 0); if ($weekday < 1 || $weekday > 7) fail('Gün seçin.');
     $start = time_field($b, 'start_time'); $dur = duration_field($b);
@@ -214,7 +234,7 @@ function r_schedule_save(array $u, array $b): array {
     return ['id' => (int)App::$pdo->lastInsertId()];
 }
 function r_schedule_delete(array $u, array $b): array {
-    need_role($u, 'admin'); $id = (int)($b['id'] ?? 0); club_row($u, 'schedules', $id);
+    need_role($u, 'admin'); $id = (int)($b['id'] ?? 0); need_group($u, (int)club_row($u, 'schedules', $id)['group_id']);
     q('DELETE FROM schedules WHERE club_id=? AND id=?', [$u['club_id'], $id]);
     return ['ok' => true];
 }
@@ -240,7 +260,7 @@ function r_user_save(array $u, array $b): array {
     $name = str_field($b, 'full_name', 150); $phone = phone_norm(str_field($b, 'phone', 25));
     $role = (string)($b['role'] ?? ''); if (!in_array($role, ['admin', 'coach', 'parent', 'athlete'], true)) fail('Rol seçin.');
     $id = (int)($b['id'] ?? 0);
-    return tx(function () use ($u, $b, $name, $phone, $role, $id) {
+    return license_guard($u, function () use ($u, $b, $name, $phone, $role, $id) {
         $initial = null;
         if ($id) {
             $old = club_row($u, 'users', $id);
@@ -248,18 +268,23 @@ function r_user_save(array $u, array $b): array {
             if ($id === $u['id'] && (!$active || $role !== 'admin')) fail('Kendi yönetici hesabınızı kapatamaz ya da rolünü değiştiremezsiniz.');
             if (q('SELECT 1 FROM users WHERE club_id=? AND phone=? AND id<>?', [$u['club_id'], $phone, $id])->fetchColumn()) fail('Bu telefonla kayıtlı bir üye var.', 409);
             q('UPDATE users SET full_name=?,phone=?,role=?,is_active=? WHERE club_id=? AND id=?', [$name, $phone, $role, $active, $u['club_id'], $id]);
+            // Sporcu hesabı bir sporcu kaydına bağlıdır; rolü değişirse başka çocukların bilgisine ulaşabilir ya da bağ kopar.
+            if ($old['role'] !== $role && in_array('athlete', [$old['role'], $role], true) && q('SELECT 1 FROM athletes WHERE club_id=? AND (parent_user_id=? OR user_id=?)', [$u['club_id'], $id, $id])->fetchColumn()) fail('Bu hesap bir sporcuya bağlı, rolü değiştirilemez.');
             if (!$active || $old['role'] !== $role) q('DELETE FROM auth_tokens WHERE club_id=? AND user_id=?', [$u['club_id'], $id]);
         } else {
             $initial = trim((string)($b['password'] ?? '')) ?: temp_password();
             $id = create_user($u['club_id'], $role, $name, $phone, $initial);
         }
-        q('DELETE FROM coach_groups WHERE club_id=? AND user_id=?', [$u['club_id'], $id]);
+        // Formda görünmeyen (yetkisi kalkmış branştaki) grupların kaydı korunur.
+        $args = [$u['club_id'], $id]; $acik = $role === 'coach' ? group_filter_sql($u, 'group_id', $args, true) : '';
+        q('DELETE FROM coach_groups WHERE club_id=? AND user_id=?' . $acik, $args);
         if ($role === 'coach') foreach (array_unique(array_map('intval', (array)($b['group_ids'] ?? []))) as $gid) {
-            club_row($u, 'club_groups', $gid);
+            club_row($u, 'club_groups', $gid); if (q('SELECT 1 FROM coach_groups WHERE club_id=? AND user_id=? AND group_id=?', [$u['club_id'], $id, $gid])->fetchColumn()) continue;
+            need_group($u, $gid);
             q('INSERT INTO coach_groups(club_id,user_id,group_id) VALUES(?,?,?)', [$u['club_id'], $id, $gid]);
         }
         audit($u, 'user.save', 'user', $id, ['role' => $role]);
-        return ['id' => $id, 'initial_password' => $initial];
+        return ['id' => $id, 'initial_password' => $initial, 'login_code' => $initial === null || trim((string)($b['password'] ?? '')) !== '' ? null : issue_login_code($u, $id)];
     });
 }
 function r_user_password(array $u, array $b): array {
@@ -273,7 +298,7 @@ function r_user_password(array $u, array $b): array {
     q('UPDATE users SET password_hash=? WHERE club_id=? AND id=?', [password_hash($new, PASSWORD_DEFAULT), $u['club_id'], $id]);
     if ($id !== $u['id']) q('DELETE FROM auth_tokens WHERE club_id=? AND user_id=?', [$u['club_id'], $id]);
     audit($u, 'user.password', 'user', $id);
-    return $id !== $u['id'] ? ['initial_password' => $new] : ['ok' => true];
+    return $id !== $u['id'] ? ['initial_password' => $new, 'login_code' => issue_login_code($u, $id)] : ['ok' => true];
 }
 
 // ---- Sporcular ---------------------------------------------------------------
@@ -281,24 +306,25 @@ function r_user_password(array $u, array $b): array {
 function r_athletes(array $u, array $qy): array {
     $args = [$u['club_id']];
     $done = "FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=a.club_id AND x.athlete_id=a.id AND t.status IN ('completed','approved')";
-    $sql = "SELECT a.id,a.full_name,a.birth_date,a.group_id,g.name group_name,a.guardian_name,a.guardian_phone,a.photo_path,a.is_active,a.jersey_no,a.position,a.no_passive,
+    $sql = "SELECT a.id,a.full_name,a.birth_date,a.group_id,g.name group_name,g.sport,a.guardian_name,a.guardian_phone,a.photo_path,a.is_active,a.jersey_no,a.position,a.no_passive,CASE WHEN a.user_id IS NULL THEN 0 ELSE 1 END has_account,
             (SELECT COUNT(*) $done) att_total, (SELECT COUNT(*) $done AND x.status IN ('present','late')) att_came
             FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.deleted_at IS NULL";
-    if ($u['role'] === 'parent') { $sql .= ' AND a.parent_user_id=?'; $args[] = $u['id']; }
-    elseif ($u['role'] === 'athlete') $sql .= ' AND 1=0';
+    if (is_family($u)) {
+        // Çocukları ayrı branşlarda olan veli hepsini birlikte görür.
+        $list = user_sports($u) ?: ['']; $sql .= ' AND ' . own_col($u) . '=? AND g.sport IN (' . implode(',', array_fill(0, count($list), '?')) . ')'; array_push($args, $u['id'], ...$list);
+    }
     else $sql .= group_filter_sql($u, 'a.group_id', $args);
     if (!empty($qy['group_id'])) { $sql .= ' AND a.group_id=?'; $args[] = (int)$qy['group_id']; }
     if (($qy['active'] ?? '') !== '') { $sql .= ' AND a.is_active=?'; $args[] = (int)$qy['active']; }
     $rows = q($sql . ' ORDER BY a.full_name', $args)->fetchAll();
     $debts = $u['role'] === 'admin' ? q('SELECT c.athlete_id,SUM(c.amount_kurus-' . PAID_SQL . ') FROM dues_charges c WHERE c.club_id=? AND c.due_date<? GROUP BY c.athlete_id', [$u['club_id'], date('Y-m-d')])->fetchAll(PDO::FETCH_KEY_PAIR) : [];
-    $positions = club_sport($u)['positions'];
     foreach ($rows as &$r) {
-        $r['position'] = sport_position($positions, $r['position']);
+        $r['position'] = sport_position(sport_template($r['sport'])['positions'], $r['position']);
         $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']);
         $r['attendance_rate'] = (int)$r['att_total'] > 0 ? (int)round(100 * (int)$r['att_came'] / (int)$r['att_total']) : null;
         unset($r['att_total'], $r['att_came']);
         if ($u['role'] === 'coach') { $r['guardian_phone'] = ''; }
-        if ($u['role'] === 'admin') $r['overdue'] = lira($debts[$r['id']] ?? 0); else unset($r['no_passive']);
+        if ($u['role'] === 'admin') $r['overdue'] = lira($debts[$r['id']] ?? 0); else unset($r['no_passive'], $r['has_account']);
     }
     return ['rows' => $rows];
 }
@@ -306,24 +332,29 @@ function r_athlete_save(array $u, array $b): array {
     need_role($u, 'admin');
     $name = str_field($b, 'full_name', 150); $birth = date_field($b, 'birth_date');
     if ($birth > date('Y-m-d')) fail('Doğum tarihi gelecekte olamaz.');
-    $group = (int)($b['group_id'] ?? 0); $g = club_row($u, 'club_groups', $group);
+    $group = (int)($b['group_id'] ?? 0); $g = club_row($u, 'club_groups', $group); need_group($u, $group);
     $gName = str_field($b, 'guardian_name', 150, false);
     $gPhone = trim((string)($b['guardian_phone'] ?? '')) === '' ? '' : phone_norm((string)$b['guardian_phone']);
     $active = empty($b['is_active']) && array_key_exists('is_active', $b) ? 0 : 1;
-    $tpl = sport_template((string)q('SELECT sport FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn());
+    $tpl = sport_template($g['sport']);
     $jersey = ($b['jersey_no'] ?? '') === '' || $b['jersey_no'] === null ? null : (int)$b['jersey_no'];
     if ($jersey !== null && ($jersey < 0 || $jersey > 999)) fail('Forma numarası 0 ile 999 arasında olmalı.');
     $position = str_field($b, 'position', 40, false);
     if ($position !== '' && $tpl['positions'] && !in_array($position, $tpl['positions'], true)) fail('Geçersiz ' . mb_strtolower($tpl['position_label']) . '.');
     $id = (int)($b['id'] ?? 0);
-    return tx(function () use ($u, $name, $birth, $group, $gName, $gPhone, $active, $id, $jersey, $position) {
+    return license_guard($u, function () use ($u, $g, $name, $birth, $group, $gName, $gPhone, $active, $id, $jersey, $position) {
+        $old = $id ? athlete_row($u, $id) : null; if ($old && $old['deleted_at']) fail(Msg::NOT_FOUND, 404);
+        // Veli hakkı doluysa sporcu yine kaydedilir, yalnız yeni veli hesabı açılmaz.
+        $full = false; $code = null;
         $parentId = null; $initial = null;
         if ($gPhone !== '') {
             $p = q('SELECT id,role FROM users WHERE club_id=? AND phone=?', [$u['club_id'], $gPhone])->fetch();
             if ($p) $parentId = (int)$p['id'];
-            else { $initial = temp_password(); $parentId = create_user($u['club_id'], 'parent', $gName ?: 'Veli', $gPhone, $initial); }
+            elseif ($active && !license_has_seat($u, $g['sport'], 'parent')) $full = true;
+            else { $initial = temp_password(); $parentId = create_user($u['club_id'], 'parent', $gName ?: 'Veli', $gPhone, $initial); $code = issue_login_code($u, $parentId); }
         }
-        if ($id) { if (club_row($u, 'athletes', $id)['deleted_at']) fail(Msg::NOT_FOUND, 404);
+        if ($old && $old['user_id']) q('UPDATE users SET full_name=? WHERE club_id=? AND id=?', [$name, $u['club_id'], $old['user_id']]);
+        if ($id) {
             q('UPDATE athletes SET full_name=?,birth_date=?,group_id=?,guardian_name=?,guardian_phone=?,parent_user_id=?,is_active=?,jersey_no=?,position=? WHERE club_id=? AND id=?',
               [$name, $birth, $group, $gName, $gPhone, $parentId, $active, $jersey, $position, $u['club_id'], $id]);
         } else {
@@ -332,7 +363,7 @@ function r_athlete_save(array $u, array $b): array {
             $id = (int)App::$pdo->lastInsertId();
         }
         audit($u, 'athlete.save', 'athlete', $id);
-        return ['id' => $id, 'parent_user_id' => $parentId, 'parent_initial_password' => $initial];
+        return ['id' => $id, 'parent_user_id' => $parentId, 'parent_initial_password' => $initial, 'parent_login_code' => $code, 'parent_quota_full' => $full ? 1 : 0];
     });
 }
 
@@ -395,7 +426,8 @@ function r_training_generate(array $u, array $b): array {
     need_role($u, 'admin');
     $from = date_field($b, 'date_from'); $to = date_field($b, 'date_to');
     if ($to < $from || (strtotime($to) - strtotime($from)) > 92 * 86400) fail('Tarih aralığı en fazla 3 ay olabilir.');
-    $rows = q('SELECT s.* FROM schedules s JOIN club_groups g ON g.club_id=s.club_id AND g.id=s.group_id AND g.is_active=1 WHERE s.club_id=?', [$u['club_id']])->fetchAll();
+    $args = [$u['club_id']];
+    $rows = q('SELECT s.* FROM schedules s JOIN club_groups g ON g.club_id=s.club_id AND g.id=s.group_id AND g.is_active=1 WHERE s.club_id=?' . group_filter_sql($u, 's.group_id', $args), $args)->fetchAll();
     $made = 0;
     tx(function () use ($u, $rows, $from, $to, &$made) {
         for ($d = new DateTimeImmutable($from); $d->format('Y-m-d') <= $to; $d = $d->modify('+1 day')) foreach ($rows as $s) {
@@ -489,11 +521,11 @@ function r_attendance_approve(array $u, array $b): array {
 }
 
 function r_corrections(array $u): array {
-    need_role($u, 'admin');
+    need_role($u, 'admin'); $args = [$u['club_id']]; $view = group_filter_sql($u, 't.group_id', $args);
     $rows = q("SELECT c.id,c.training_id,c.items_json,c.reason,c.status,c.created_at,us.full_name requested_by_name,t.training_date,t.start_time,g.name group_name
                FROM attendance_corrections c JOIN trainings t ON t.club_id=c.club_id AND t.id=c.training_id
                JOIN club_groups g ON g.club_id=t.club_id AND g.id=t.group_id JOIN users us ON us.club_id=c.club_id AND us.id=c.requested_by
-               WHERE c.club_id=? AND c.status='pending' ORDER BY c.created_at", [$u['club_id']])->fetchAll();
+               WHERE c.club_id=? AND c.status='pending' $view ORDER BY c.created_at", $args)->fetchAll();
     foreach ($rows as &$r) {
         $r['items'] = json_decode($r['items_json'], true) ?: []; unset($r['items_json']);
         foreach ($r['items'] as &$it) $it['full_name'] = (string)q('SELECT full_name FROM athletes WHERE club_id=? AND id=?', [$u['club_id'], $it['athlete_id']])->fetchColumn();
@@ -513,7 +545,7 @@ function r_correction_request(array $u, array $b): array {
 }
 function r_correction_decide(array $u, array $b): array {
     need_role($u, 'admin');
-    $c = club_row($u, 'attendance_corrections', (int)($b['id'] ?? 0));
+    $c = club_row($u, 'attendance_corrections', (int)($b['id'] ?? 0)); training_for($u, (int)$c['training_id']);
     if ($c['status'] !== 'pending') fail('Bu istek zaten karara bağlanmış.');
     $approve = !empty($b['approve']);
     tx(function () use ($u, $c, $approve) {
@@ -531,7 +563,7 @@ function r_correction_decide(array $u, array $b): array {
 /** Bir sporcunun yoklama geçmişi: yönetici, grubun hocası ya da sporcunun velisi görebilir. */
 function r_athlete_attendance(array $u, array $qy): array {
     $a = club_row($u, 'athletes', (int)($qy['athlete_id'] ?? 0));
-    if ($u['role'] === 'parent') { if ((int)$a['parent_user_id'] !== $u['id']) fail(Msg::NOT_FOUND, 404); }
+    if (is_family($u)) { if ((int)$a[substr(own_col($u), 2)] !== $u['id'] || !in_array(group_sport($u, (int)$a['group_id'])['key'], user_sports($u), true)) fail(Msg::NOT_FOUND, 404); }
     else { need_role($u, 'admin', 'coach'); need_group($u, (int)$a['group_id']); }
     $rows = q("SELECT t.training_date,t.start_time,at.status,at.late_minutes,at.note FROM attendance at JOIN trainings t ON t.club_id=at.club_id AND t.id=at.training_id
                WHERE at.club_id=? AND at.athlete_id=? AND t.status IN ('completed','approved') ORDER BY t.training_date DESC,t.start_time DESC LIMIT 200", [$u['club_id'], $a['id']])->fetchAll();
@@ -543,7 +575,7 @@ function r_athlete_attendance(array $u, array $qy): array {
 /** Sporcuyu görme yetkisi: yönetici, grubun hocası ya da sporcunun velisi. */
 function athlete_for(array $u, int $id): array {
     $a = club_row($u, 'athletes', $id);
-    if ($u['role'] === 'parent') { if ((int)$a['parent_user_id'] !== $u['id']) fail(Msg::NOT_FOUND, 404); }
+    if (is_family($u)) { if ((int)$a[substr(own_col($u), 2)] !== $u['id'] || !in_array(group_sport($u, (int)$a['group_id'])['key'], user_sports($u), true)) fail(Msg::NOT_FOUND, 404); }
     else { need_role($u, 'admin', 'coach'); need_group($u, (int)$a['group_id']); }
     return $a;
 }
@@ -572,7 +604,7 @@ function r_home(array $u): array {
         $out['dues'] = $d['summary'] + ['missing' => $d['missing']];
         $out['is_demo'] = q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() === 'ornek' && (!q('SELECT 1 FROM dues_charges WHERE club_id=?', [$u['club_id']])->fetchColumn() || !q('SELECT 1 FROM training_replies WHERE club_id=?', [$u['club_id']])->fetchColumn());
     }
-    if ($u['role'] === 'parent') { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); return $out; }
+    if (is_family($u)) { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); return $out; }
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
     $out['today'] = r_trainings($u, ['date_from' => $today, 'date_to' => $today])['rows'];
     $args = [$u['club_id'], date('Y-m-01'), $today];
@@ -584,7 +616,7 @@ function r_home(array $u): array {
     $out['stats'] = [
         'athletes' => $athletes,
         'month_rate' => (int)$rate['total'] > 0 ? (int)round(100 * (int)$rate['came'] / (int)$rate['total']) : null,
-        'pending_corrections' => $u['role'] === 'admin' ? (int)q("SELECT COUNT(*) FROM attendance_corrections WHERE club_id=? AND status='pending'", [$u['club_id']])->fetchColumn() : 0,
+        'pending_corrections' => $u['role'] === 'admin' ? count(r_corrections($u)['rows']) : 0,
     ];
     return $out;
 }

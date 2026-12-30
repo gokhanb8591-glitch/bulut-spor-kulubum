@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'aidat.dart';
 import 'api.dart';
 import 'form.dart';
+import 'kod.dart';
 import 'metinler.dart';
 import 'paylas.dart';
 import 'sporcu_yoklama.dart';
@@ -198,6 +199,32 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
     try {
       final k = await widget.api.istek('athlete-card', sorgu: {'id': '${_s['id']}'});
       if (mounted) setState(() => _karne = k);
+    } catch (e) {
+      if (mounted) bilgiGoster(context, e.toString());
+    }
+  }
+
+  /// Sporcunun kendi hesabı yoksa telefonuyla açar, varsa yeni kod verir.
+  Future<void> _kodVer() async {
+    Json sonuc = {};
+    try {
+      if (jsonEvet(_s['has_account'])) {
+        if (!await onayIste(context, '${_s['full_name']}: ${M.kodVer}? ${M.eskiSifreKapanir}')) return;
+        sonuc = await widget.api.istek('athletes/account', method: 'POST', govde: {'id': _s['id']});
+      } else {
+        final tamam = await formAc(
+          context,
+          baslik: M.sporcuyaKod,
+          aciklama: M.sporcuKodAciklama,
+          alanlar: const [Alan('phone', M.sporcuTelefonu, zorunlu: true)],
+          ilk: {'id': _s['id']},
+          kaydet: (d) async => sonuc = await widget.api.istek('athletes/account', method: 'POST', govde: d),
+        );
+        if (!tamam) return;
+      }
+      if (!mounted) return;
+      setState(() => _s['has_account'] = 1);
+      await kodGoster(context, widget.api, '${_s['full_name']}', '${sonuc['login_code']}');
     } catch (e) {
       if (mounted) bilgiGoster(context, e.toString());
     }
@@ -404,6 +431,8 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
             ),
             if (widget.yonetici) ...[
               const SizedBox(height: 16),
+              if (_s['has_account'] != null && jsonEvet(_s['is_active'])) OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50)), onPressed: _kodVer, icon: const Icon(Icons.vpn_key_outlined, size: 20), label: const Text(M.sporcuyaKod)),
+              const SizedBox(height: 6),
               TextButton.icon(style: TextButton.styleFrom(foregroundColor: Renk.kirmizi, minimumSize: const Size(64, 48)), onPressed: _verileriSil, icon: const Icon(Icons.delete_forever_rounded), label: const Text(M.veriSil)),
             ],
           ]),

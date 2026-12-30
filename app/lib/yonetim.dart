@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'form.dart';
+import 'kod.dart';
 import 'metinler.dart';
 import 'tema.dart';
 
-Future<Map<String, String>> secenekYukle(Api api, String yol) async {
-  final d = await api.istek(yol);
-  return {for (final r in jsonSatirlar(d['rows'])) if (jsonEvet(r['is_active'] ?? 1)) '${r['id']}': '${r['name']}'};
+/// [butunBranslar] yalnız gruplar içindir: bakılan branşla sınırlamaz, adın yanına branşı yazar.
+Future<Map<String, String>> secenekYukle(Api api, String yol, {bool butunBranslar = false}) async {
+  final d = await api.istek(yol, sorgu: butunBranslar ? {'all': '1'} : null);
+  final bransli = butunBranslar && api.branslar.length > 1;
+  return {for (final r in jsonSatirlar(d['rows'])) if (jsonEvet(r['is_active'] ?? 1)) '${r['id']}': bransli && !'${r['name']}'.contains('${r['sport_label']}') ? '${r['name']} · ${r['sport_label']}' : '${r['name']}'};
 }
 
 Widget durumEtiketi(BuildContext context, Json s) {
@@ -51,7 +54,8 @@ class GruplarSayfasi extends StatelessWidget {
     Alan('is_active', M.aktif, tur: AlanTuru.anahtar),
   ];
   Future<bool> _form(BuildContext context, Json? ilk) {
-    return formAc(context, baslik: M.gruplar, alanlar: _alanlar, ilk: ilk ?? {'is_active': true}, kaydet: (d) => api.istek('groups', method: 'POST', govde: d));
+    final alanlar = [..._alanlar, if (api.branslar.length > 1) Alan('sport', M.brans, tur: AlanTuru.secim, secenekler: {for (final b in api.branslar) '${b['key']}': '${b['label']}'}, zorunlu: true)];
+    return formAc(context, baslik: M.gruplar, alanlar: alanlar, ilk: ilk ?? {'is_active': true, 'sport': api.brans['key']}, kaydet: (d) => api.istek('groups', method: 'POST', govde: d));
   }
 
   @override
@@ -155,9 +159,10 @@ class UyelerSayfasi extends StatelessWidget {
   final Api api;
 
   Future<bool> _form(BuildContext context, Json? ilk) async {
-    final gruplar = await secenekYukle(api, 'groups');
+    final gruplar = await secenekYukle(api, 'groups', butunBranslar: true);
     if (!context.mounted) return false;
     Json sonuc = {};
+    var ad = '';
     final tamam = await formAc(
       context,
       baslik: M.uyeler,
@@ -169,9 +174,14 @@ class UyelerSayfasi extends StatelessWidget {
         if (ilk == null) const Alan('password', M.ilkSifre) else const Alan('is_active', M.aktif, tur: AlanTuru.anahtar),
       ],
       ilk: ilk ?? {'role': 'coach'},
-      kaydet: (d) async => sonuc = await api.istek('users', method: 'POST', govde: d),
+      kaydet: (d) async {
+        ad = '${d['full_name']}';
+        sonuc = await api.istek('users', method: 'POST', govde: d);
+      },
     );
-    if (tamam && ilk == null && sonuc['initial_password'] != null && context.mounted) {
+    if (tamam && ilk == null && sonuc['login_code'] != null && context.mounted) {
+      await kodGoster(context, api, ad, '${sonuc['login_code']}');
+    } else if (tamam && ilk == null && sonuc['initial_password'] != null && context.mounted) {
       await sifreGoster(context, M.geciciSifre, '${sonuc['initial_password']}');
     }
     return tamam;
@@ -189,12 +199,14 @@ class UyelerSayfasi extends StatelessWidget {
         leading: Avatar(api: api, id: 0, ad: '${s['full_name']}', boyut: 40),
         trailing: IconButton(
           icon: const Icon(Icons.key_rounded),
-          tooltip: M.sifreSifirla,
+          tooltip: M.kodVer,
           onPressed: () async {
-            if (!await onayIste(c, '${s['full_name']}: ${M.sifreSifirla}?')) return;
+            if (!await onayIste(c, '${s['full_name']}: ${M.kodVer}? ${M.eskiSifreKapanir}')) return;
             try {
               final r = await api.istek('users/password', method: 'POST', govde: {'id': s['id']});
-              if (c.mounted && r['initial_password'] != null) await sifreGoster(c, M.geciciSifre, '${r['initial_password']}');
+              if (!c.mounted) return;
+              if (r['login_code'] != null) return await kodGoster(c, api, '${s['full_name']}', '${r['login_code']}');
+              if (r['initial_password'] != null) await sifreGoster(c, M.geciciSifre, '${r['initial_password']}');
             } catch (e) {
               if (c.mounted) bilgiGoster(c, e.toString());
             }
@@ -218,6 +230,7 @@ Future<bool> sporcuFormu(BuildContext context, Api api, Json? ilk) async {
   }
   final mevkiler = api.mevkiler;
   Json sonuc = {};
+  var veli = '';
   final tamam = await formAc(
     context,
     baslik: api.bransMetni('roster_label', M.sporcular),
@@ -232,9 +245,15 @@ Future<bool> sporcuFormu(BuildContext context, Api api, Json? ilk) async {
       const Alan('is_active', M.aktif, tur: AlanTuru.anahtar),
     ],
     ilk: ilk ?? {'is_active': true},
-    kaydet: (d) async => sonuc = await api.istek('athletes', method: 'POST', govde: d),
+    kaydet: (d) async {
+      veli = '${d['guardian_name'] ?? ''}'.trim();
+      sonuc = await api.istek('athletes', method: 'POST', govde: d);
+    },
   );
-  if (tamam && sonuc['parent_initial_password'] != null && context.mounted) {
+  if (tamam && jsonEvet(sonuc['parent_quota_full']) && context.mounted) bilgiGoster(context, M.veliHakkiDolu);
+  if (tamam && sonuc['parent_login_code'] != null && context.mounted) {
+    await kodGoster(context, api, veli.isEmpty ? M.roller['parent']! : veli, '${sonuc['parent_login_code']}');
+  } else if (tamam && sonuc['parent_initial_password'] != null && context.mounted) {
     await sifreGoster(context, M.veliHesabiAcildi, '${sonuc['parent_initial_password']}');
   }
   return tamam;

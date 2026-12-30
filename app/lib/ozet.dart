@@ -18,13 +18,16 @@ import 'yoklamalar.dart';
 
 /// Ana sayfa: kulüp özeti, bugünkü idmanlar; veli için çocukları.
 class OzetSayfasi extends StatefulWidget {
-  const OzetSayfasi({super.key, required this.api, required this.ben, required this.kulup, this.sekmeAc});
+  const OzetSayfasi({super.key, required this.api, required this.ben, required this.kulup, this.sekmeAc, this.bransDegis});
   final Api api;
   final Json ben;
   final Json kulup;
 
   /// Alt menüdeki sekmeyi adıyla açar.
   final void Function(String ad)? sekmeAc;
+
+  /// Birden çok branşı olan yönetici ve hocada branş seçimini açar.
+  final VoidCallback? bransDegis;
   @override
   State<OzetSayfasi> createState() => _OzetSayfasiState();
 }
@@ -149,7 +152,8 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     final api = widget.api;
     final rol = '${widget.ben['role']}';
     final yonetici = rol == 'admin';
-    final veli = rol == 'parent';
+    // Sporcu kendi hesabında veli ekranını aidat bölümleri olmadan görür.
+    final veli = rol == 'parent' || rol == 'athlete';
     final ist = jsonHarita(_veri['stats']);
     final bugun = jsonSatirlar(_veri['today']);
     final cocuklar = jsonSatirlar(_veri['children']);
@@ -186,9 +190,33 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 2, 4, 14),
               child: Row(children: [
-                Icon(bransSimgesi('${api.brans['key']}'), size: 16, color: Renk.ana),
-                const SizedBox(width: 6),
-                Text(api.bransMetni('label', ''), style: TextStyle(color: Renk.ana, fontSize: 13, fontWeight: FontWeight.w600)),
+                if (widget.bransDegis == null) ...[
+                  Icon(bransSimgesi('${api.brans['key']}'), size: 16, color: Renk.ana),
+                  const SizedBox(width: 6),
+                  Text(api.bransMetni('label', ''), style: TextStyle(color: Renk.ana, fontSize: 13, fontWeight: FontWeight.w600)),
+                ] else
+                  Semantics(
+                    button: true,
+                    label: M.bransGec,
+                    child: Material(
+                      color: Renk.soluk,
+                      borderRadius: BorderRadius.circular(20),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: widget.bransDegis,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(bransSimgesi('${api.brans['key']}'), size: 18, color: Renk.ana),
+                            const SizedBox(width: 7),
+                            Text(api.bransMetni('label', ''), style: TextStyle(color: Renk.ana, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                            const SizedBox(width: 2),
+                            Icon(Icons.expand_more_rounded, size: 20, color: Renk.ana),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
                 const Spacer(),
                 Text(gunTarih(tarihYaz(DateTime.now())), style: const TextStyle(color: Renk.gri, fontSize: 13, fontWeight: FontWeight.w500)),
               ]),
@@ -241,7 +269,7 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
               if (!veli) (Icons.insights_rounded, M.istatistik, IstatistikSayfasi(api: api, yonetici: yonetici)),
               if (yonetici) (Icons.account_balance_wallet_outlined, M.kasa, KasaSayfasi(api: api)),
               if (!yonetici) (Icons.newspaper_rounded, M.haberler, HaberlerSayfasi(api: api, rol: rol)),
-              if (veli) (Icons.payments_outlined, M.aidat, VeliAidatSayfasi(api: api)),
+              if (rol == 'parent') (Icons.payments_outlined, M.aidat, VeliAidatSayfasi(api: api)),
               if (veli) (bransSimgesi('${api.brans['key']}'), api.bransMetni('events_label', M.maclar), MaclarSayfasi(api: api, rol: rol, kulupAdi: kulupAdi)),
             ]),
             if (yonetici) ...[

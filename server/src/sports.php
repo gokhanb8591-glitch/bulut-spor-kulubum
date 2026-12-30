@@ -49,25 +49,37 @@ function sport_template(?string $key): array {
 /** Branş değiştiyse eski branştan kalan mevki gösterilmez; kayıt silinmez, eski branşa dönülünce yeniden görünür. */
 function sport_position(array $positions, ?string $p): string { return $positions && !in_array($p, $positions, true) ? '' : (string)$p; }
 
+/** Yetkili branşlar. Yönetici her branşta kullanılan ve lisanstaki giriş haklarını da görür. */
 function r_sports(array $u): array {
-    need_role($u, 'admin');
-    $rows = []; foreach (array_keys(SPORTS) as $k) $rows[] = sport_template($k);
-    return ['rows' => $rows];
+    need_role($u, 'admin', 'coach');
+    if ($u['role'] !== 'admin') return ['rows' => array_map('sport_template', user_sports($u))];
+    if (license_sync($u['club_id'], true)) $u['sport'] = active_sport($u, $u['sport']);
+    $usage = license_usage($u['club_id']); $rows = [];
+    foreach (license_sports($u['club_id']) as $k => $limit) $rows[] = sport_template($k) + ['usage' => $usage[$k], 'limits' => $limit];
+    return ['rows' => $rows, 'license_until' => q('SELECT license_until FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() ?: null];
 }
 
-/** Kulübün branşını değiştirir. Logosu olmayan ya da rengini elle seçmemiş kulüp yeni branşın rengine geçer. */
-function r_club_sport(array $u, array $b): array {
-    need_role($u, 'admin');
+/**
+ * Bu oturumda bakılan branşı değiştirir; yalnız lisanstaki branşlar seçilebilir. Kayıtlar branştan branşa taşınmaz.
+ * Yöneticinin ilk seçimi kulübün ana branşı olur.
+ */
+function r_club_sport(array $u, array $b, string $token): array {
+    need_role($u, 'admin', 'coach');
     $yeni = (string)($b['sport'] ?? '');
     if (!isset(SPORTS[$yeni])) fail('Branş seçin.');
-    $c = q('SELECT code,sport,color_primary,color_secondary FROM clubs WHERE id=?', [$u['club_id']])->fetch();
-    $renk = [strtoupper($c['color_primary']), strtoupper($c['color_secondary'])];
-    $hazir = in_array($renk, [ORIGINAL_COLORS, SPORTS[$c['sport']]['colors'] ?? []], true);
-    tx(function () use ($u, $yeni, $c, $hazir) {
-        q('UPDATE clubs SET sport=?,sport_confirmed=1 WHERE id=?', [$yeni, $u['club_id']]);
-        if ($hazir) set_logo_theme($u['club_id'], SPORTS[$yeni]['colors']);
-        if ($c['code'] === 'ornek') demo_sport($u, $yeni);
-        audit($u, 'club.sport', 'club', $u['club_id']);
+    if (!in_array($yeni, user_sports($u), true)) fail(SPORTS[$yeni]['label'] . ' branşı için yetkiniz yok.', 403);
+    $c = q('SELECT code,sport_confirmed,color_primary,color_secondary FROM clubs WHERE id=?', [$u['club_id']])->fetch();
+    tx(function () use ($u, $yeni, $c, $token) {
+        q('UPDATE auth_tokens SET sport=? WHERE token_hash=?', [$yeni, hash('sha256', $token)]);
+        if ($u['role'] === 'admin' && !(int)$c['sport_confirmed']) {
+            q('UPDATE clubs SET sport=?,sport_confirmed=1 WHERE id=?', [$yeni, $u['club_id']]);
+            // Logosu olmayan ya da rengini elle seçmemiş kulüp branşının rengine geçer.
+            $hazir = [ORIGINAL_COLORS, ...array_column(array_map('sport_template', user_sports($u)), 'colors')];
+            if (in_array([strtoupper($c['color_primary']), strtoupper($c['color_secondary'])], $hazir, true)) set_logo_theme($u['club_id'], SPORTS[$yeni]['colors']);
+            audit($u, 'club.sport', 'club', $u['club_id']);
+        }
     });
+    $u['sport'] = $yeni;
+    if ($u['role'] === 'admin' && $c['code'] === 'ornek' && !$u['preview']) demo_branch($u);
     return r_me($u);
 }

@@ -37,14 +37,18 @@ const PAID_SQL = '(SELECT COALESCE(SUM(p.amount_kurus),0) FROM dues_payments p W
 
 // ---- Tahakkuk --------------------------------------------------------------------
 
-/** Dönem için kime ne kadar yazılacağını hesaplar: muaflar çıkar, kardeşlerden ilki tam, diğerleri indirimli öder. */
-function dues_plan(int $clubId, string $period): array {
+/**
+ * Dönem için kime ne kadar yazılacağını hesaplar: muaflar çıkar, kardeşlerden ilki tam, diğerleri indirimli öder.
+ * Kardeş başka branşta da olsa indirim uygulanır; yetkisi olmayan branşın sporcusuna aidat yazılmaz. $all değilse yalnız bakılan branş döner.
+ */
+function dues_plan(array $u, string $period, bool $all = false): array {
+    $clubId = $u['club_id']; $args = [$period, $clubId, $period, $period]; $licensed = group_filter_sql($u, 'a.group_id', $args, true); $view = allowed_groups($u, $all ? null : $u['sport']);
     $club = q('SELECT dues_amount,sibling_discount FROM clubs WHERE id=?', [$clubId])->fetch();
     $base = (int)round((float)$club['dues_amount'] * 100); $pct = (int)$club['sibling_discount'];
-    $rows = q('SELECT a.id,a.parent_user_id,a.dues_kurus,(SELECT COUNT(*) FROM dues_charges c WHERE c.club_id=a.club_id AND c.athlete_id=a.id AND c.period=?) has_charge
+    $rows = q('SELECT a.id,a.group_id,a.parent_user_id,a.dues_kurus,(SELECT COUNT(*) FROM dues_charges c WHERE c.club_id=a.club_id AND c.athlete_id=a.id AND c.period=?) has_charge
                FROM athletes a WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL
-               AND NOT EXISTS(SELECT 1 FROM dues_exemptions e WHERE e.club_id=a.club_id AND e.athlete_id=a.id AND e.from_period<=? AND (e.to_period IS NULL OR e.to_period>=?))
-               ORDER BY a.birth_date,a.id', [$period, $clubId, $period, $period])->fetchAll();
+               AND NOT EXISTS(SELECT 1 FROM dues_exemptions e WHERE e.club_id=a.club_id AND e.athlete_id=a.id AND e.from_period<=? AND (e.to_period IS NULL OR e.to_period>=?))' . $licensed . '
+               ORDER BY a.birth_date,a.id', $args)->fetchAll();
     $seen = []; $plan = [];
     foreach ($rows as $a) {
         $amount = $a['dues_kurus'] === null ? $base : (int)$a['dues_kurus'];
@@ -54,18 +58,18 @@ function dues_plan(int $clubId, string $period): array {
             if (isset($seen[$a['parent_user_id']])) $discount = (int)round($amount * $pct / 100);
             $seen[$a['parent_user_id']] = true;
         }
-        if ($amount - $discount <= 0 || (int)$a['has_charge']) continue;
+        if ($amount - $discount <= 0 || (int)$a['has_charge'] || !in_array((int)$a['group_id'], $view, true)) continue;
         $plan[] = ['athlete_id' => (int)$a['id'], 'parent' => $a['parent_user_id'], 'amount' => $amount - $discount, 'discount' => $discount];
     }
     return $plan;
 }
-function dues_generate(array $u, string $period): int {
+function dues_generate(array $u, string $period, bool $all = false): int {
     $day = (int)q('SELECT dues_day FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn();
     $due = $period . '-' . str_pad((string)$day, 2, '0', STR_PAD_LEFT);
-    return tx(function () use ($u, $period, $due) {
+    return tx(function () use ($u, $period, $due, $all) {
         // Aynı anda iki istek gelirse ikincisi bekler ve yazılanları görür.
         if (App::$pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') q('SELECT id FROM clubs WHERE id=? FOR UPDATE', [$u['club_id']]);
-        $plan = dues_plan($u['club_id'], $period);
+        $plan = dues_plan($u, $period, $all);
         foreach ($plan as $p) q('INSERT INTO dues_charges(club_id,athlete_id,period,amount_kurus,discount_kurus,due_date,created_at) VALUES(?,?,?,?,?,?,?)',
             [$u['club_id'], $p['athlete_id'], $period, $p['amount'], $p['discount'], $due, now()]);
         if ($plan) {
@@ -77,7 +81,7 @@ function dues_generate(array $u, string $period): int {
 }
 /** Kulüp ayarında açıksa içinde bulunulan ayın aidatını yönetici uygulamayı açınca kendiliğinden yazar. */
 function dues_auto(array $u): void {
-    if ($u['role'] === 'admin' && (int)q('SELECT dues_auto FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() && dues_plan($u['club_id'], date('Y-m'))) dues_generate($u, date('Y-m'));
+    if ($u['role'] === 'admin' && (int)q('SELECT dues_auto FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() && dues_plan($u, date('Y-m'), true)) dues_generate($u, date('Y-m'), true);
 }
 function r_dues_generate(array $u, array $b): array {
     need_role($u, 'admin'); $period = period_field($b, 'period');
@@ -99,18 +103,19 @@ function charge_out(array $c): array {
 /** Bir ayın aidat listesi ve özeti. */
 function r_dues(array $u, array $qy): array {
     need_role($u, 'admin'); dues_auto($u);
-    $period = period_field($qy, 'period', date('Y-m'));
+    $period = period_field($qy, 'period', date('Y-m')); $args = [$u['club_id'], $period]; $view = group_filter_sql($u, 'a.group_id', $args);
     $rows = q('SELECT c.*,' . PAID_SQL . ' paid,a.full_name,a.jersey_no,a.guardian_phone,a.photo_path,g.name group_name FROM dues_charges c
                JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id
-               WHERE c.club_id=? AND c.period=? ORDER BY a.full_name,a.id', [$u['club_id'], $period])->fetchAll();
+               WHERE c.club_id=? AND c.period=?' . $view . ' ORDER BY a.full_name,a.id', $args)->fetchAll();
     $sum = ['total' => 0, 'paid' => 0, 'paid_count' => 0, 'count' => count($rows)];
     foreach ($rows as &$r) {
         $sum['total'] += (int)$r['amount_kurus']; $sum['paid'] += (int)$r['paid']; if ((int)$r['paid'] >= (int)$r['amount_kurus']) $sum['paid_count']++;
         $r['photo_v'] = photo_version($r['photo_path']); $r = charge_out($r);
     }
-    $debt = q('SELECT COALESCE(SUM(x.k),0) FROM (SELECT c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c WHERE c.club_id=? AND c.due_date<?) x WHERE x.k>0', [$u['club_id'], date('Y-m-d')])->fetchColumn();
-    return ['period' => $period, 'rows' => $rows, 'missing' => count(dues_plan($u['club_id'], $period)), 'over_limit' => dues_over_limit($u), 'at_risk' => dues_at_risk($u),
-        'protected' => q('SELECT a.id,a.full_name,g.name group_name FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.no_passive=1 AND a.deleted_at IS NULL ORDER BY a.full_name', [$u['club_id']])->fetchAll(),
+    $args = [$u['club_id'], date('Y-m-d')]; $view = group_filter_sql($u, 'a.group_id', $args);
+    $debt = q('SELECT COALESCE(SUM(x.k),0) FROM (SELECT c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id WHERE c.club_id=? AND c.due_date<?' . $view . ') x WHERE x.k>0', $args)->fetchColumn(); $args = [$u['club_id']]; $view = group_filter_sql($u, 'a.group_id', $args);
+    return ['period' => $period, 'rows' => $rows, 'missing' => count(dues_plan($u, $period)), 'over_limit' => dues_over_limit($u), 'at_risk' => dues_at_risk($u),
+        'protected' => q('SELECT a.id,a.full_name,g.name group_name FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND a.no_passive=1 AND a.deleted_at IS NULL' . $view . ' ORDER BY a.full_name', $args)->fetchAll(),
         'summary' => ['total' => lira($sum['total']), 'paid' => lira($sum['paid']), 'remaining' => lira($sum['total'] - $sum['paid']), 'paid_count' => $sum['paid_count'], 'count' => $sum['count'], 'overdue_total' => lira($debt)]];
 }
 /**
@@ -120,10 +125,10 @@ function r_dues(array $u, array $qy): array {
 function dues_at_risk(array $u): array {
     $days = (int)q('SELECT passive_after_days FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn();
     if ($days <= 0) return [];
+    $args = [$u['club_id'], date('Y-m-d')]; $view = group_filter_sql($u, 'a.group_id', $args);
     $rows = q('SELECT a.id,a.full_name,a.no_passive,a.jersey_no,a.photo_path,g.name group_name,MIN(c.due_date) oldest,COUNT(*) months,SUM(c.amount_kurus-' . PAID_SQL . ') debt FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
                JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id
-               WHERE c.club_id=? AND a.is_active=1 AND c.due_date<? AND c.amount_kurus>' . PAID_SQL . ' GROUP BY a.id,a.full_name,a.no_passive,a.jersey_no,a.photo_path,g.name ORDER BY oldest,a.full_name',
-              [$u['club_id'], date('Y-m-d')])->fetchAll();
+               WHERE c.club_id=? AND a.is_active=1 AND c.due_date<? AND c.amount_kurus>' . PAID_SQL . $view . ' GROUP BY a.id,a.full_name,a.no_passive,a.jersey_no,a.photo_path,g.name ORDER BY oldest,a.full_name', $args)->fetchAll();
     foreach ($rows as &$r) {
         $r['debt'] = lira($r['debt']); $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']);
         $r['passive_on'] = date('Y-m-d', strtotime($r['oldest'] . ' +' . ($days + 1) . ' days')); $r['over'] = $r['passive_on'] <= date('Y-m-d') ? 1 : 0;
@@ -134,7 +139,7 @@ function dues_at_risk(array $u): array {
 function dues_over_limit(array $u): array { return array_values(array_filter(dues_at_risk($u), fn($r) => $r['over'] && !(int)$r['no_passive'])); }
 /** "Pasife düşmesin" işaretini koyar ya da kaldırır; borcu değiştirmez. */
 function r_dues_no_passive(array $u, array $b): array {
-    need_role($u, 'admin'); $a = club_row($u, 'athletes', (int)($b['athlete_id'] ?? 0)); $on = empty($b['value']) ? 0 : 1;
+    need_role($u, 'admin'); $a = athlete_row($u, (int)($b['athlete_id'] ?? 0)); $on = empty($b['value']) ? 0 : 1;
     q('UPDATE athletes SET no_passive=? WHERE club_id=? AND id=?', [$on, $u['club_id'], $a['id']]);
     audit($u, 'dues.no_passive', 'athlete', (int)$a['id'], ['value' => $on]);
     return ['no_passive' => $on];
@@ -165,7 +170,9 @@ function r_dues_athlete(array $u, array $qy): array {
 
 function charge_lock(array $u, int $id): array {
     $lock = App::$pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-    if (!q('SELECT id FROM dues_charges WHERE club_id=? AND id=?' . $lock, [$u['club_id'], $id])->fetchColumn()) fail(Msg::NOT_FOUND, 404);
+    $a = q('SELECT athlete_id FROM dues_charges WHERE club_id=? AND id=?' . $lock, [$u['club_id'], $id])->fetchColumn();
+    if (!$a) fail(Msg::NOT_FOUND, 404);
+    athlete_row($u, (int)$a);
     return q('SELECT c.*,' . PAID_SQL . ' paid FROM dues_charges c WHERE c.club_id=? AND c.id=?' . $lock, [$u['club_id'], $id])->fetch();
 }
 function r_dues_pay(array $u, array $b): array {
@@ -226,8 +233,9 @@ function r_dues_charge(array $u, array $b): array {
 /** Ödenmemiş aidatların velilerine uygulama içi hatırlatma gönderir; aynı gün ikinci kez göndermez. */
 function r_dues_remind(array $u, array $b): array {
     need_role($u, 'admin'); $period = period_field($b, 'period', date('Y-m'));
+    $args = [$u['club_id'], $period]; $view = group_filter_sql($u, 'a.group_id', $args);
     $rows = q('SELECT a.parent_user_id,a.id,a.full_name,c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
-               WHERE c.club_id=? AND c.period=? AND a.parent_user_id IS NOT NULL AND a.deleted_at IS NULL AND c.amount_kurus>' . PAID_SQL, [$u['club_id'], $period])->fetchAll();
+               WHERE c.club_id=? AND c.period=? AND a.parent_user_id IS NOT NULL AND a.deleted_at IS NULL AND c.amount_kurus>' . PAID_SQL . $view, $args)->fetchAll();
     $n = 0;
     foreach ($rows as $r) {
         if (q("SELECT 1 FROM notifications WHERE club_id=? AND user_id=? AND kind='remind' AND ref_id=? AND created_at>=?", [$u['club_id'], $r['parent_user_id'], $r['id'], date('Y-m-d 00:00:00')])->fetchColumn()) continue;
@@ -239,14 +247,14 @@ function r_dues_remind(array $u, array $b): array {
 // ---- Muafiyet ve özel tutar ----------------------------------------------------------
 
 function r_exemptions(array $u): array {
-    need_role($u, 'admin');
+    need_role($u, 'admin'); $args = [date('Y-m'), $u['club_id']]; $view = group_filter_sql($u, 'a.group_id', $args);
     return ['rows' => q('SELECT e.id,e.athlete_id,a.full_name,g.name group_name,e.from_period,e.to_period,e.reason,CASE WHEN e.to_period IS NOT NULL AND e.to_period<? THEN 0 ELSE 1 END is_active
                          FROM dues_exemptions e JOIN athletes a ON a.club_id=e.club_id AND a.id=e.athlete_id JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id
-                         WHERE e.club_id=? AND a.deleted_at IS NULL ORDER BY is_active DESC,a.full_name', [date('Y-m'), $u['club_id']])->fetchAll()];
+                         WHERE e.club_id=? AND a.deleted_at IS NULL' . $view . ' ORDER BY is_active DESC,a.full_name', $args)->fetchAll()];
 }
 /** Muafiyet ekler; aralıktaki hiç ödeme alınmamış aidatları kaldırır, ödeme alınmış olana dokunmaz. */
 function r_exemption_save(array $u, array $b): array {
-    need_role($u, 'admin'); $a = club_row($u, 'athletes', (int)($b['athlete_id'] ?? 0));
+    need_role($u, 'admin'); $a = athlete_row($u, (int)($b['athlete_id'] ?? 0));
     $from = period_field($b, 'from_period', date('Y-m')); $to = empty($b['to_period']) ? null : period_field($b, 'to_period');
     if ($to !== null && $to < $from) fail('Bitiş ayı başlangıçtan önce olamaz.');
     $reason = str_field($b, 'reason', 255, false);
@@ -268,7 +276,7 @@ function r_exemption_delete(array $u, array $b): array {
 }
 /** Sporcuya özel aylık tutar; boş bırakılırsa kulüp tutarına döner. Yazılmış ayları değiştirmez. */
 function r_dues_custom(array $u, array $b): array {
-    need_role($u, 'admin'); $a = club_row($u, 'athletes', (int)($b['athlete_id'] ?? 0));
+    need_role($u, 'admin'); $a = athlete_row($u, (int)($b['athlete_id'] ?? 0));
     $k = trim((string)($b['amount'] ?? '')) === '' ? null : kurus($b['amount'], 'Geçerli bir tutar girin.', true);
     q('UPDATE athletes SET dues_kurus=? WHERE club_id=? AND id=?', [$k, $u['club_id'], $a['id']]);
     audit($u, 'dues.custom', 'athlete', (int)$a['id'], ['amount' => $k]);

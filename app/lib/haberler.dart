@@ -287,7 +287,7 @@ Future<bool> haberFormu(BuildContext context, Api api, String rol, Json? ilk) as
   }
   // Kulüp geneli haberi yalnız yönetici yazar.
   final hedefler = {if (rol == 'admin') '': M.butunKulup, ...gruplar};
-  final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => HaberFormSayfasi(api: api, ilk: ilk, hedefler: hedefler)));
+  final r = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(builder: (_) => HaberFormSayfasi(api: api, ilk: ilk, hedefler: hedefler)));
   return r == true;
 }
 

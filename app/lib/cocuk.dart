@@ -98,7 +98,7 @@ class _CocukKartiState extends State<CocukKarti> {
     return KartBolumu(
       baslik: '${M.siradaki} ${widget.api.bransMetni('event_label', M.mac).toLowerCase()}',
       simge: bransSimgesi('${widget.api.brans['key']}'),
-      onTap: () => _git(MacDetaySayfasi(api: widget.api, macId: '${m['id']}', rol: 'parent', kulupAdi: '${widget.api.kulup['name']}')),
+      onTap: () => _git(MacDetaySayfasi(api: widget.api, macId: '${m['id']}', rol: widget.api.rol, kulupAdi: '${widget.api.kulup['name']}')),
       children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           TakvimYapragi(tarih: '${m['match_date']}', renk: Renk.koyuTuruncu),
@@ -216,7 +216,7 @@ class _CocukKartiState extends State<CocukKarti> {
                       if (aktif && idman.isEmpty && c.containsKey('next_training')) const KartBolumu(children: [BilgiSatiri(Icons.event_busy_rounded, M.idmanPlanlanmadi)]),
                       if (mac.isNotEmpty) _mac(mac),
                       if (c['month'] != null) _devam(c),
-                      Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 0), child: _aidat(c)),
+                      if (widget.api.rol != 'athlete') Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 0), child: _aidat(c)),
                       const SizedBox(height: 4),
                       Row(children: [
                         if (aktif) _baglanti(Icons.date_range_rounded, M.digerIdmanlar, CocukIdmanlariSayfasi(api: widget.api, cocuk: c)),
@@ -362,6 +362,7 @@ class _YanitDugmeleriState extends State<YanitDugmeleri> {
 Future<String?> mazeretSor(BuildContext context, String ilk) async {
   final secim = await showModalBottomSheet<String>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     isScrollControlled: true,
     backgroundColor: Colors.white,
@@ -477,6 +478,7 @@ Future<void> odemeBilgisiAc(BuildContext context, Api api, String cocukAdi, num 
   final telefon = '${k['contact_phone'] ?? ''}';
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     isScrollControlled: true,
     backgroundColor: Colors.white,

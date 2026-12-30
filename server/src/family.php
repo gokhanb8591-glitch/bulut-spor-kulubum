@@ -34,7 +34,8 @@ function child_summary(array $u, array $c): array {
             WHERE x.club_id=? AND x.athlete_id=? AND t.training_date>=? AND " . DONE_SQL, [$u['club_id'], $c['id'], date('Y-m-01')])->fetch();
     $recent = q('SELECT x.status FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND ' . DONE_SQL . '
                  ORDER BY t.training_date DESC,t.start_time DESC,t.id DESC LIMIT 5', [$u['club_id'], $c['id']])->fetchAll(PDO::FETCH_COLUMN);
-    $dues = r_dues_athlete($u, ['athlete_id' => $c['id']]);
+    // Sporcuya kendi hesabında borç bilgisi verilmez.
+    $dues = $u['role'] === 'athlete' ? ['charges' => [], 'debt' => 0] : r_dues_athlete($u, ['athlete_id' => $c['id']]);
     $late = array_filter($dues['charges'], fn($x) => $x['status'] === 'overdue');
     return $c + ['next_training' => $next, 'coaches' => group_coach_names($u, (int)$c['group_id']),
         'next_match' => $active ? (match_rows($u, "m.status='scheduled' AND m.match_date>=? AND m.group_id=?", [date('Y-m-d'), $c['group_id']], 'm.match_date,m.start_time,m.id', 1)[0] ?? null) : null,
@@ -43,7 +44,7 @@ function child_summary(array $u, array $c): array {
 }
 /** Bir çocuğun önündeki idmanlar ve yanıtları. */
 function r_child_trainings(array $u, array $qy): array {
-    need_role($u, 'admin', 'parent'); $a = athlete_for($u, (int)($qy['athlete_id'] ?? 0));
+    need_role($u, 'admin', 'parent', 'athlete'); $a = athlete_for($u, (int)($qy['athlete_id'] ?? 0));
     return ['athlete' => ['id' => (int)$a['id'], 'full_name' => $a['full_name']], 'coaches' => group_coach_names($u, (int)$a['group_id']), 'rows' => child_trainings($u, $a, 60)];
 }
 /**
@@ -51,7 +52,7 @@ function r_child_trainings(array $u, array $qy): array {
  * Yalnız planlama içindir; gerçek yoklamayı hoca alır.
  */
 function r_training_reply(array $u, array $b): array {
-    need_role($u, 'parent'); $a = athlete_for($u, (int)($b['athlete_id'] ?? 0));
+    need_role($u, 'parent', 'athlete'); $a = athlete_for($u, (int)($b['athlete_id'] ?? 0));
     if (!(int)$a['is_active']) fail('Pasif sporcu için yanıt verilemez.');
     $reply = (string)($b['reply'] ?? ''); if (!in_array($reply, ['yes', 'no'], true)) fail('Yanıt seçin.');
     $reason = $reply === 'no' ? str_field($b, 'reason', 300, false) : '';

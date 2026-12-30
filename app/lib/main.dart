@@ -11,6 +11,7 @@ import 'ayarlar.dart';
 import 'bildirimler.dart';
 import 'brans.dart';
 import 'form.dart';
+import 'kod.dart';
 import 'gorunum.dart';
 import 'haberler.dart';
 import 'istatistik.dart';
@@ -62,6 +63,8 @@ class _UygulamaState extends State<Uygulama> {
       Renk.varsayilan();
       widget.api.kulup = {};
       widget.api.brans = {};
+      widget.api.branslar = [];
+      widget.api.rol = '';
       _oturum++;
       if (mounted) setState(() => _renk = const Color(Ayarlar.anaRenk));
     });
@@ -105,6 +108,21 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
   final _sifre = TextEditingController();
   bool _mesgul = false;
   String? _hata;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api.sonGiris().then((s) {
+      if (!mounted || _kod.text.isNotEmpty || _telefon.text.isNotEmpty) return;
+      _kod.text = s.$1;
+      _telefon.text = s.$2;
+    }).catchError((_) {});
+  }
+
+  void _unuttum() => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(title: const Text(M.sifremiUnuttum), content: const Text(M.unuttumAciklama, style: TextStyle(height: 1.45)), actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text(M.tamam))]),
+      );
 
   @override
   void dispose() {
@@ -186,8 +204,18 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
                       if (_hata != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_hata!, style: const TextStyle(color: Renk.kirmizi, fontWeight: FontWeight.w500))),
                       const SizedBox(height: 20),
                       FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(64, 54)), onPressed: _mesgul ? null : _gir, child: Text(_mesgul ? '…' : M.girisYap)),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 54)),
+                        onPressed: _mesgul ? null : () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => KodlaGirSayfasi(api: widget.api))),
+                        icon: const Icon(Icons.vpn_key_outlined, size: 20),
+                        label: const Text(M.kodumVar),
+                      ),
                       const SizedBox(height: 4),
-                      TextButton(onPressed: _mesgul ? null : _sunucu, child: const Text(M.sunucuAyari, style: TextStyle(color: Renk.gri))),
+                      Wrap(alignment: WrapAlignment.spaceBetween, children: [
+                        TextButton(onPressed: _unuttum, child: const Text(M.sifremiUnuttum, style: TextStyle(color: Renk.gri))),
+                        TextButton(onPressed: _mesgul ? null : _sunucu, child: const Text(M.sunucuAyari, style: TextStyle(color: Renk.gri))),
+                      ]),
                     ]),
                   ),
                 ),
@@ -215,6 +243,26 @@ class _KabukState extends State<Kabuk> {
   String? _hata;
   int _sekme = 0;
   List<String> _sekmeler = [];
+  final _gezgin = GlobalKey<NavigatorState>();
+
+  /// İç sayfalar alt menünün üstünde açılır. Aynı sekmeye dokunmak o sekmenin başına döner, başka sekme açık sayfaları kapatır.
+  /// Kaydedilmemiş yoklama gibi kapanmayı durduran bir sayfa varsa önce o sorar.
+  void _sekmeSec(int i) {
+    final gezgin = _gezgin.currentState;
+    Route<dynamic>? ust;
+    gezgin?.popUntil((r) {
+      ust = r;
+      return true;
+    });
+    if (gezgin != null && ust != null && !ust!.isFirst && ust!.popDisposition == RoutePopDisposition.doNotPop) {
+      gezgin.maybePop();
+      return;
+    }
+    gezgin?.popUntil((r) => r.isFirst);
+    if (i != _sekme) setState(() => _sekme = i);
+  }
+
+  void _bransDegis() => _gezgin.currentState?.push(MaterialPageRoute<void>(builder: (_) => BransSecSayfasi(api: widget.api, yenile: _yukle)));
 
   @override
   void initState() {
@@ -231,6 +279,8 @@ class _KabukState extends State<Kabuk> {
       final d = await widget.api.istek('me');
       if (!mounted) return;
       widget.api.brans = jsonHarita(d['sport']);
+      widget.api.branslar = jsonSatirlar(d['sports']);
+      widget.api.rol = '${jsonHarita(d['user'])['role']}';
       widget.api.kulup = jsonHarita(d['club']);
       Renk.kulupRenkleri(renkCoz(widget.api.kulup['color_primary'], Ayarlar.anaRenk), renkCoz(widget.api.kulup['color_secondary'], Ayarlar.koyuRenk));
       setState(() {
@@ -274,12 +324,12 @@ class _KabukState extends State<Kabuk> {
     const evSekmesi = NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: M.anaSayfa);
     const takvimSekmesi = NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month_rounded), label: M.takvim);
     final sekmeler = <(NavigationDestination, Widget)>[
-      (evSekmesi, OzetSayfasi(api: api, ben: _ben, kulup: _kulup, sekmeAc: (ad) => setState(() => _sekme = _sekmeler.indexOf(ad)))),
+      (evSekmesi, OzetSayfasi(api: api, ben: _ben, kulup: _kulup, sekmeAc: (ad) => _sekmeSec(_sekmeler.indexOf(ad)), bransDegis: saha && api.branslar.length > 1 ? _bransDegis : null)),
       (NavigationDestination(icon: Icon(bransSimgesi('${api.brans['key']}')), label: api.bransMetni('events_label', M.maclar)), MaclarSayfasi(api: api, rol: rol, kulupAdi: '${_kulup['name']}')),
       if (saha) (NavigationDestination(icon: const Icon(Icons.groups_outlined), selectedIcon: const Icon(Icons.groups_rounded), label: api.bransMetni('roster_label', M.kadro)), KadroSayfasi(api: api, yonetici: yonetici)),
       // Yöneticide takvim ana sayfadaki karttan ve Daha sayfasından açılır.
       if (!yonetici) (takvimSekmesi, TakvimSayfasi(api: api, rol: rol)),
-      if (!saha || yonetici) (const NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments_rounded), label: M.aidat), yonetici ? AidatSayfasi(api: api) : VeliAidatSayfasi(api: api)),
+      if (rol == 'parent' || yonetici) (const NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments_rounded), label: M.aidat), yonetici ? AidatSayfasi(api: api) : VeliAidatSayfasi(api: api)),
       (const NavigationDestination(icon: Icon(Icons.menu_rounded), label: M.daha), DahaSayfasi(api: api, ben: _ben, kulup: _kulup, yenile: _yukle)),
     ];
     _sekmeler = [for (final s in sekmeler) s.$1.label];
@@ -291,13 +341,33 @@ class _KabukState extends State<Kabuk> {
           child: MediaQuery.removePadding(
             context: context,
             removeTop: api.onizleme,
-            child: KeyedSubtree(key: ValueKey(secili), child: sekmeler[secili].$2),
+            child: NavigatorPopHandler(
+              onPopWithResult: (_) => _gezgin.currentState?.maybePop(),
+              child: Navigator(
+                key: _gezgin,
+                pages: [_SekmeSayfasi(key: ValueKey('$secili ${api.brans['key']}'), child: sekmeler[secili].$2)],
+                onDidRemovePage: (_) {},
+              ),
+            ),
           ),
         ),
       ]),
-      bottomNavigationBar: AltMenu(sekmeler: [for (final s in sekmeler) s.$1], secili: secili, sec: (i) => setState(() => _sekme = i)),
+      bottomNavigationBar: AltMenu(sekmeler: [for (final s in sekmeler) s.$1], secili: secili, sec: _sekmeSec),
     );
   }
+}
+
+/// Alt menüdeki bir sekme; sekmeler arasında geçişte sayfa kaymaz.
+class _SekmeSayfasi extends Page<void> {
+  const _SekmeSayfasi({required super.key, required this.child});
+  final Widget child;
+  @override
+  Route<void> createRoute(BuildContext context) => PageRouteBuilder<void>(
+        settings: this,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (c, _, __) => (ModalRoute.of(c)!.settings as _SekmeSayfasi).child,
+      );
 }
 
 /// Alt menü. Uzun sekme adları (ör. Müsabakalar) dar ekranda küçülür, bölünmez.
@@ -402,7 +472,7 @@ class DahaSayfasi extends StatelessWidget {
           if (yonetici) ...[
             const Baslik(M.kulubunuz),
             ListeKarti(girinti: 66, satirlar: [
-              _satir(simge, M.brans, () => _ac(context, BransSecSayfasi(api: api, yenile: yenile)), alt: api.bransMetni('label', '')),
+              _satir(simge, api.branslar.length > 1 ? M.bransGec : M.brans, () => _ac(context, BransSecSayfasi(api: api, yenile: yenile)), alt: api.bransMetni('label', '')),
               _satir(Icons.palette_outlined, M.gorunum, () => _ac(context, GorunumSayfasi(api: api, yenile: yenile))),
               _satir(Icons.family_restroom_rounded, M.veliGozuyle, () => onizlemeAc(context, api, 'parent')),
               _satir(Icons.sports_rounded, M.hocaGozuyle, () => onizlemeAc(context, api, 'coach')),

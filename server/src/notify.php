@@ -13,8 +13,10 @@ function club_admins(array $u): array { return q("SELECT id FROM users WHERE clu
 function group_coaches(array $u, int $group): array {
     return q('SELECT c.user_id FROM coach_groups c JOIN users x ON x.club_id=c.club_id AND x.id=c.user_id WHERE c.club_id=? AND c.group_id=? AND x.is_active=1', [$u['club_id'], $group])->fetchAll(PDO::FETCH_COLUMN);
 }
+/** Grubun velileri ve kendi hesabı olan sporcuları. */
 function group_parents(array $u, int $group): array {
-    return q('SELECT DISTINCT parent_user_id FROM athletes WHERE club_id=? AND group_id=? AND is_active=1 AND parent_user_id IS NOT NULL', [$u['club_id'], $group])->fetchAll(PDO::FETCH_COLUMN);
+    $rows = q('SELECT parent_user_id,user_id FROM athletes WHERE club_id=? AND group_id=? AND is_active=1', [$u['club_id'], $group])->fetchAll();
+    return array_values(array_unique(array_filter([...array_column($rows, 'parent_user_id'), ...array_column($rows, 'user_id')])));
 }
 /** Grubun velileri, hocaları ve yöneticiler. */
 function group_audience(array $u, int $group): array { return array_merge(group_parents($u, $group), group_coaches($u, $group), club_admins($u)); }

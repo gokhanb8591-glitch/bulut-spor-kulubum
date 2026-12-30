@@ -105,11 +105,11 @@ function stats_details(array $now, array $long, array &$athletes, bool $singleGr
 /** Maç karnesi: kadroya girdiği ve oynanmış maçlar. */
 function r_athlete_card(array $u, array $qy): array {
     $a = athlete_for($u, (int)($qy['id'] ?? 0));
-    $m = q("SELECT m.id,m.title,m.opponent,m.is_home,m.match_date,m.start_time,m.status,m.our_score,m.their_score,m.result_note,g.name group_name,s.points FROM match_squad s
+    $m = q("SELECT m.id,m.title,m.opponent,m.is_home,m.match_date,m.start_time,m.status,m.our_score,m.their_score,m.result_note,g.name group_name,g.sport,s.points FROM match_squad s
             JOIN club_matches m ON m.club_id=s.club_id AND m.id=s.match_id JOIN club_groups g ON g.club_id=m.club_id AND g.id=m.group_id
             WHERE s.club_id=? AND s.athlete_id=? AND m.status='played' ORDER BY m.match_date DESC,m.id DESC", [$u['club_id'], $a['id']])->fetchAll();
     $att = q('SELECT x.status,COUNT(*) n FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND ' . DONE_SQL . ' GROUP BY x.status', [$u['club_id'], $a['id']])->fetchAll(PDO::FETCH_KEY_PAIR);
-    $m = individual_titles($u, $m);
+    $m = individual_titles($m);
     $out = ['matches' => array_slice($m, 0, 20), 'match_count' => count($m), 'points' => array_sum(array_map('intval', array_column($m, 'points'))), 'attendance' => array_map('intval', $att + ['present' => 0, 'late' => 0, 'absent' => 0, 'excused' => 0])];
     // Son altı ayın katılımı ve son on idman
     $rows = q('SELECT t.training_date,t.start_time,x.status,x.late_minutes FROM attendance x JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND t.training_date>=? AND ' . DONE_SQL . ' ORDER BY t.training_date,t.start_time,t.id',
@@ -124,7 +124,7 @@ function r_athlete_card(array $u, array $qy): array {
             JOIN attendance y ON y.club_id=x.club_id AND y.training_id=x.training_id WHERE x.club_id=? AND x.athlete_id=? AND " . DONE_SQL, [$u['club_id'], $a['id']])->fetch();
     // Çok küçük grupta ortalama, diğer çocuğun kaydını ele verir.
     $out['group_rate'] = (int)$g['kisi'] >= 4 ? (int)round(100 * (int)$g['came'] / (int)$g['n']) : null;
-    if ($u['role'] !== 'coach') $out['debt'] = r_dues_athlete($u, ['athlete_id' => $a['id']])['debt'];
+    if (in_array($u['role'], ['admin', 'parent'], true)) $out['debt'] = r_dues_athlete($u, ['athlete_id' => $a['id']])['debt'];
     return $out;
 }
 
@@ -147,14 +147,14 @@ function r_match_summary(array $u): array {
 function r_match_points(array $u, array $b): array {
     $m = match_for($u, (int)($b['id'] ?? 0));
     if ($m['status'] !== 'played') fail('Önce maç sonucunu girin.');
-    if (!club_sport($u)['team']) fail('Bu branşta sporcu skoru tutulmaz.');
+    $sport = group_sport($u, (int)$m['group_id']); if (!$sport['team']) fail('Bu branşta sporcu skoru tutulmaz.');
     $clean = []; $squad = array_map('intval', q('SELECT athlete_id FROM match_squad WHERE club_id=? AND match_id=?', [$u['club_id'], $m['id']])->fetchAll(PDO::FETCH_COLUMN));
     foreach ((array)($b['points'] ?? []) as $aid => $v) {
         if (!in_array((int)$aid, $squad, true)) fail('Sporcu bu maçın kadrosunda değil.');
         $clean[(int)$aid] = score_field(['v' => $v], 'v');
     }
     // Voleybolda takım skoru set olduğu için sayı toplamıyla karşılaştırılmaz.
-    if (club_sport($u)['key'] !== 'volleyball' && array_sum($clean) > (int)$m['our_score']) fail('Sporcuların toplamı takım skorundan fazla olamaz.');
+    if ($sport['key'] !== 'volleyball' && array_sum($clean) > (int)$m['our_score']) fail('Sporcuların toplamı takım skorundan fazla olamaz.');
     tx(function () use ($u, $m, $clean) {
         q('UPDATE match_squad SET points=NULL WHERE club_id=? AND match_id=?', [$u['club_id'], $m['id']]);
         foreach ($clean as $aid => $v) q('UPDATE match_squad SET points=? WHERE club_id=? AND match_id=? AND athlete_id=?', [$v, $u['club_id'], $m['id'], $aid]);
@@ -182,6 +182,11 @@ function r_club_logo(array $u): array { return photo_response($u, (string)q('SEL
 
 // ---- Kişisel veri silme (KVKK) -----------------------------------------------------
 
+/** Hesabı kapatır ve kimliksizleştirir. */
+function erase_user(int $club, int $id, string $name): void {
+    foreach (['login_codes', 'auth_tokens', 'notifications'] as $t) q("DELETE FROM $t WHERE club_id=? AND user_id=?", [$club, $id]);
+    q("UPDATE users SET full_name=?,phone=?,password_hash='',is_active=0 WHERE club_id=? AND id=?", [$name, "silindi-$id", $club, $id]);
+}
 /**
  * Sporcunun kişisel bilgilerini geri dönüşsüz siler: ad, doğum tarihi, veli bilgisi, fotoğraf, yoklama notları.
  * Yoklama sayıları ve kasa hareketleri kimliksiz kalır. Başka çocuğu olmayan velinin hesabı da kapatılıp kimliksizleştirilir.
@@ -192,23 +197,21 @@ function r_athlete_erase(array $u, array $b): array {
     if (trim((string)($b['confirm_name'] ?? '')) !== $a['full_name']) fail('Onay için sporcunun adını aynen yazın.');
     tx(function () use ($u, $a) {
         $c = $u['club_id']; $id = (int)$a['id'];
-        q("UPDATE athletes SET full_name='Silinen sporcu',birth_date='1900-01-01',guardian_name='',guardian_phone='',parent_user_id=NULL,photo_path=NULL,jersey_no=NULL,position='',is_active=0,deleted_at=? WHERE club_id=? AND id=?", [now(), $c, $id]);
+        q("UPDATE athletes SET full_name='Silinen sporcu',birth_date='1900-01-01',guardian_name='',guardian_phone='',parent_user_id=NULL,user_id=NULL,photo_path=NULL,jersey_no=NULL,position='',is_active=0,deleted_at=? WHERE club_id=? AND id=?", [now(), $c, $id]);
         q("UPDATE attendance SET note='' WHERE club_id=? AND athlete_id=?", [$c, $id]);
         q("UPDATE dues_charges SET note='' WHERE club_id=? AND athlete_id=?", [$c, $id]);
         q("UPDATE dues_payments SET note='' WHERE club_id=? AND charge_id IN (SELECT id FROM dues_charges WHERE club_id=? AND athlete_id=?)", [$c, $c, $id]);
         q('DELETE FROM dues_exemptions WHERE club_id=? AND athlete_id=?', [$c, $id]);
         q('DELETE FROM training_replies WHERE club_id=? AND athlete_id=?', [$c, $id]);
         q("DELETE FROM notifications WHERE club_id=? AND kind='reply' AND ref_id=?", [$c, $id]);
+        if ($a['user_id']) erase_user($c, (int)$a['user_id'], 'Silinen sporcu');
         $p = (int)$a['parent_user_id'];
         if ($p) {
             // Bildirim metinlerinde çocuğun adı geçer.
             q("DELETE FROM notifications WHERE club_id=? AND user_id=? AND kind IN ('payment','remind','attendance') AND ref_id=?", [$c, $p, $id]);
             $left = q('SELECT 1 FROM athletes WHERE club_id=? AND parent_user_id=?', [$c, $p])->fetchColumn();
             $pu = club_row($u, 'users', $p);
-            if (!$left && $pu['role'] === 'parent') {
-                q('DELETE FROM auth_tokens WHERE club_id=? AND user_id=?', [$c, $p]); q('DELETE FROM notifications WHERE club_id=? AND user_id=?', [$c, $p]);
-                q("UPDATE users SET full_name='Silinen veli',phone=?,password_hash='',is_active=0 WHERE club_id=? AND id=?", ["silindi-$p", $c, $p]);
-            }
+            if (!$left && $pu['role'] === 'parent') erase_user($c, $p, 'Silinen veli');
         }
         audit($u, 'athlete.erase', 'athlete', $id);
     });

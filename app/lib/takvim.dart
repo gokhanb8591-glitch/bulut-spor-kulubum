@@ -141,6 +141,7 @@ class _TakvimSayfasiState extends State<TakvimSayfasi> with Yukleyici {
   Future<void> _ekle() async {
     final s = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.event_available_rounded), title: const Text(M.idmanEkle), onTap: () => Navigator.pop(c, 'idman')),

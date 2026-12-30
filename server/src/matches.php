@@ -3,40 +3,40 @@ declare(strict_types=1);
 // Maç programı ve haberler. Yönetici her grupta, hoca yalnız yetkili gruplarında kayıt açar;
 // veli yalnız çocuğunun gruplarının maçlarını ve kulüp geneli ile o grupların haberlerini görür.
 
-/** Okuma için görünür gruplar: yönetici için null (hepsi), hoca için yetkili gruplar, veli için çocuklarının grupları. */
-function visible_groups(array $u): ?array {
-    if ($u['role'] !== 'parent') return allowed_groups($u);
-    return array_map('intval', q('SELECT DISTINCT group_id FROM athletes WHERE club_id=? AND parent_user_id=? AND is_active=1', [$u['club_id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN));
+/** Okuma için görünür gruplar: yönetici ve hoca için bakılan branştaki gruplar, veli için çocuklarının yetkili branşlardaki grupları. */
+function visible_groups(array $u): array {
+    if (!is_family($u)) return allowed_groups($u, !empty($u['all_sports']) ? null : $u['sport']);
+    $rows = q('SELECT DISTINCT a.group_id,g.sport FROM athletes a JOIN club_groups g ON g.club_id=a.club_id AND g.id=a.group_id WHERE a.club_id=? AND ' . own_col($u) . '=? AND a.is_active=1', [$u['club_id'], $u['id']])->fetchAll(PDO::FETCH_KEY_PAIR);
+    return array_map('intval', array_keys(array_intersect($rows, user_sports($u))));
 }
 function visible_filter_sql(array $u, string $column, array &$args, bool $includeNull = false): string {
     $g = visible_groups($u);
-    if ($g === null) return '';
     $parts = $includeNull ? ["$column IS NULL"] : [];
     if ($g) { $parts[] = "$column IN (" . implode(',', array_fill(0, count($g), '?')) . ')'; $args = array_merge($args, $g); }
     return $parts ? ' AND (' . implode(' OR ', $parts) . ')' : ' AND 1=0';
 }
-function club_sport(array $u): array { return sport_template((string)q('SELECT sport FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn()); }
+/** Bakılan branşın şablonu. */
+function club_sport(array $u): array { return sport_template($u['sport']); }
 
 // ---- Maç programı --------------------------------------------------------------
 
 /** Bireysel branşta rakip gösterilmez; takım branşından kalan adsız kayıtta rakibin adı başlık olur. */
-function individual_titles(array $u, array $rows): array {
-    if (club_sport($u)['team']) return $rows;
-    foreach ($rows as &$r) { $r['title'] = $r['title'] !== '' ? $r['title'] : $r['opponent']; $r['opponent'] = ''; }
+function individual_titles(array $rows): array {
+    foreach ($rows as &$r) if (!sport_template($r['sport'])['team']) { $r['title'] = $r['title'] !== '' ? $r['title'] : $r['opponent']; $r['opponent'] = ''; }
     return $rows;
 }
 function match_rows(array $u, string $where, array $whereArgs, string $order, int $limit): array {
     $args = array_merge([$u['club_id']], $whereArgs);
-    $sql = "SELECT m.id,m.group_id,g.name group_name,m.title,m.opponent,m.is_home,m.place,m.match_date,m.start_time,m.note,m.status,
+    $sql = "SELECT m.id,m.group_id,g.name group_name,g.sport,m.title,m.opponent,m.is_home,m.place,m.match_date,m.start_time,m.note,m.status,
             m.our_score,m.their_score,m.score_detail,m.result_note,
             (SELECT COUNT(*) FROM match_squad s WHERE s.club_id=m.club_id AND s.match_id=m.id) squad_count
             FROM club_matches m JOIN club_groups g ON g.club_id=m.club_id AND g.id=m.group_id
             WHERE m.club_id=? AND $where" . visible_filter_sql($u, 'm.group_id', $args) . " ORDER BY $order LIMIT $limit";
-    $rows = individual_titles($u, q($sql, $args)->fetchAll());
+    $rows = individual_titles(q($sql, $args)->fetchAll());
     // Veli kadroda yalnız kendi çocuğunun adını görür, diğer çocukların adını görmez.
-    if ($u['role'] === 'parent') foreach ($rows as &$r)
+    if (is_family($u)) foreach ($rows as &$r)
         $r['my_children'] = q('SELECT a.full_name FROM match_squad s JOIN athletes a ON a.club_id=s.club_id AND a.id=s.athlete_id
-                               WHERE s.club_id=? AND s.match_id=? AND a.parent_user_id=? ORDER BY a.full_name', [$u['club_id'], $r['id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN);
+                               WHERE s.club_id=? AND s.match_id=? AND ' . own_col($u) . '=? ORDER BY a.full_name', [$u['club_id'], $r['id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN);
     return $rows;
 }
 function r_matches(array $u, array $qy): array {
@@ -53,6 +53,7 @@ function match_for(array $u, int $id): array {
     return $m;
 }
 function r_match(array $u, array $qy): array {
+    $u['all_sports'] = true; // Bildirimden gelinen maç başka bir branşta olabilir.
     $rows = match_rows($u, 'm.id=?', [(int)($qy['id'] ?? 0)], 'm.id', 1);
     if (!$rows) fail(Msg::NOT_FOUND, 404);
     $out = ['match' => $rows[0], 'roster' => []];
@@ -62,7 +63,7 @@ function r_match(array $u, array $qy): array {
                  FROM athletes a LEFT JOIN match_squad s ON s.club_id=a.club_id AND s.athlete_id=a.id AND s.match_id=?
                  WHERE a.club_id=? AND ((a.group_id=? AND a.is_active=1) OR s.athlete_id IS NOT NULL) ORDER BY a.full_name',
                 [$rows[0]['id'], $u['club_id'], $rows[0]['group_id']])->fetchAll();
-    $positions = club_sport($u)['positions'];
+    $positions = sport_template($rows[0]['sport'])['positions'];
     foreach ($roster as &$r) { $r['position'] = sport_position($positions, $r['position']); $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']); }
     $out['roster'] = $roster;
     return $out;
@@ -70,7 +71,7 @@ function r_match(array $u, array $qy): array {
 function r_match_save(array $u, array $b): array {
     need_role($u, 'admin', 'coach');
     $group = (int)($b['group_id'] ?? 0); $g = club_row($u, 'club_groups', $group); need_group($u, $group);
-    $team = club_sport($u)['team'];
+    $team = sport_template($g['sport'])['team'];
     $title = str_field($b, 'title', 120, false);
     $opponent = $team ? str_field($b, 'opponent', 120, false) : '';
     if ($team && $opponent === '') fail('Rakip adı zorunlu.');
@@ -92,7 +93,7 @@ function r_match_save(array $u, array $b): array {
         $id = (int)App::$pdo->lastInsertId();
     }
     audit($u, 'match.save', 'match', $id);
-    if (!(int)($b['id'] ?? 0)) notify($u, group_audience($u, $group), 'match', 'Yeni ' . mb_strtolower(club_sport($u)['event_label']) . ': ' . ($opponent ?: $title), $g['name'] . ' · ' . tr_date($date) . ' · ' . $start, $id);
+    if (!(int)($b['id'] ?? 0)) notify($u, group_audience($u, $group), 'match', 'Yeni ' . mb_strtolower(sport_template($g['sport'])['event_label']) . ': ' . ($opponent ?: $title), $g['name'] . ' · ' . tr_date($date) . ' · ' . $start, $id);
     return ['id' => $id];
 }
 function score_field(array $b, string $key): ?int {
@@ -106,7 +107,7 @@ function r_match_result(array $u, array $b): array {
     $m = match_for($u, (int)($b['id'] ?? 0));
     if ($m['status'] === 'cancelled') fail('İptal edilmiş kayda sonuç girilemez.');
     if ($m['match_date'] > date('Y-m-d')) fail('Tarihi gelmemiş kayda sonuç girilemez.');
-    $sport = club_sport($u);
+    $sport = group_sport($u, (int)$m['group_id']);
     $our = $sport['team'] ? score_field($b, 'our_score') : null; $their = $sport['team'] ? score_field($b, 'their_score') : null;
     $detail = $sport['team'] ? str_field($b, 'score_detail', 120, false) : ''; $note = str_field($b, 'result_note', 500, false);
     if (($our === null) !== ($their === null)) fail('İki takımın skorunu da girin.');
@@ -134,7 +135,7 @@ function r_match_squad(array $u, array $b): array {
         foreach (array_diff($old, $ids) as $aid) q('DELETE FROM match_squad WHERE club_id=? AND match_id=? AND athlete_id=?', [$u['club_id'], $m['id'], $aid]);
         foreach (array_diff($ids, $old) as $aid) q('INSERT INTO match_squad(club_id,match_id,athlete_id) VALUES(?,?,?)', [$u['club_id'], $m['id'], $aid]);
     });
-    foreach (array_diff($ids, $old) as $aid) if ($m['status'] === 'scheduled') { $a = club_row($u, 'athletes', $aid); if ($a['parent_user_id']) notify($u, [$a['parent_user_id']], 'match', $a['full_name'] . ' kadroda', ($m['opponent'] ?: $m['title']) . ' · ' . tr_date($m['match_date']) . ' · ' . $m['start_time'], (int)$m['id']); }
+    foreach (array_diff($ids, $old) as $aid) if ($m['status'] === 'scheduled') { $a = club_row($u, 'athletes', $aid); if ($a['parent_user_id'] || $a['user_id']) notify($u, [$a['parent_user_id'], $a['user_id']], 'match', $a['full_name'] . ' kadroda', ($m['opponent'] ?: $m['title']) . ' · ' . tr_date($m['match_date']) . ' · ' . $m['start_time'], (int)$m['id']); }
     audit($u, 'match.squad', 'match', (int)$m['id'], ['count' => count($ids)]);
     return ['squad_count' => count($ids)];
 }
@@ -184,7 +185,7 @@ function r_news(array $u, array $qy): array {
 /** Hoca yalnız kendi yazdığı haberi değiştirebilir. */
 function news_for(array $u, int $id): array {
     need_role($u, 'admin', 'coach');
-    $n = club_row($u, 'news', $id);
+    $n = club_row($u, 'news', $id); if ($n['group_id']) need_group($u, (int)$n['group_id']);
     if ($u['role'] === 'coach' && (int)$n['created_by'] !== $u['id']) fail(Msg::FORBIDDEN, 403);
     return $n;
 }
@@ -218,7 +219,7 @@ function r_news_delete(array $u, array $b): array {
     return ['ok' => true];
 }
 function r_news_photo(array $u, array $qy): array {
-    $id = (int)($qy['id'] ?? 0);
+    $id = (int)($qy['id'] ?? 0); $u['all_sports'] = true;
     if (!news_rows($u, 'n.id=?', [$id], 1)) fail(Msg::NOT_FOUND, 404);
     return photo_response($u, (string)club_row($u, 'news', $id)['photo_path']);
 }

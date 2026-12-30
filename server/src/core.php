@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/sports.php';
+require_once __DIR__ . '/license.php';
+require_once __DIR__ . '/accounts.php';
 
 final class ApiError extends RuntimeException {
     public function __construct(string $message, public int $status = 400) { parent::__construct($message); }
@@ -70,7 +72,7 @@ final class Msg {
 
 function auth_user(?string $token): array {
     if (!$token || !preg_match('/^[a-f0-9]{64}$/', $token)) fail('Oturum açmanız gerekiyor.', 401);
-    $u = q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone,t.viewed_by FROM auth_tokens t
+    $u = q('SELECT u.id,u.club_id,u.role,u.full_name,u.phone,t.viewed_by,t.sport FROM auth_tokens t
             JOIN users u ON u.id=t.user_id AND u.club_id=t.club_id
             JOIN clubs c ON c.id=u.club_id
             WHERE t.token_hash=? AND t.expires_at>? AND u.is_active=1 AND c.is_active=1
@@ -79,20 +81,23 @@ function auth_user(?string $token): array {
     if (!$u) fail('Oturum süresi doldu. Yeniden giriş yapın.', 401);
     $u['id'] = (int)$u['id']; $u['club_id'] = (int)$u['club_id'];
     $u['preview'] = $u['viewed_by'] !== null; unset($u['viewed_by']);
+    $u['sport'] = active_sport($u, $u['sport']);
     return $u;
 }
 function need_role(array $u, string ...$roles): void { if (!in_array($u['role'], $roles, true)) fail(Msg::FORBIDDEN, 403); }
 
-/** Yönetici için null (kulübün bütün grupları), hoca için yetkili grup kimlikleri, diğerleri için boş. */
-function allowed_groups(array $u): ?array {
-    if ($u['role'] === 'admin') return null;
-    if ($u['role'] !== 'coach') return [];
-    return array_map('intval', q('SELECT group_id FROM coach_groups WHERE club_id=? AND user_id=?', [$u['club_id'], $u['id']])->fetchAll(PDO::FETCH_COLUMN));
+/**
+ * Kullanıcının ulaşabildiği gruplar: yönetici için lisanstaki branşların bütün grupları, hoca için bunlardan kendi grupları, diğerleri için boş.
+ * $sport verilirse yalnız o branşın grupları döner.
+ */
+function allowed_groups(array $u, ?string $sport = null): array {
+    $list = user_sports($u); if ($sport !== null) $list = array_values(array_intersect($list, [$sport]));
+    if (!$list || !in_array($u['role'], ['admin', 'coach'], true)) return [];
+    $sql = 'SELECT g.id FROM club_groups g WHERE g.club_id=? AND g.sport IN (' . implode(',', array_fill(0, count($list), '?')) . ')'; $args = [$u['club_id'], ...$list];
+    if ($u['role'] === 'coach') { $sql .= ' AND EXISTS (SELECT 1 FROM coach_groups c WHERE c.club_id=g.club_id AND c.group_id=g.id AND c.user_id=?)'; $args[] = $u['id']; }
+    return array_map('intval', q($sql, $args)->fetchAll(PDO::FETCH_COLUMN));
 }
-function need_group(array $u, int $groupId): void {
-    $g = allowed_groups($u);
-    if ($g !== null && !in_array($groupId, $g, true)) fail('Bu grup için yetkiniz yok.', 403);
-}
+function need_group(array $u, int $groupId): void { if (!in_array($groupId, allowed_groups($u), true)) fail('Bu grup için yetkiniz yok.', 403); }
 /** Kulübe ait tek satır; başka kulübün kimliği verilirse "bulunamadı" döner. */
 function club_row(array $u, string $table, int $id): array {
     static $tables = ['users', 'club_groups', 'venues', 'schedules', 'athletes', 'trainings', 'attendance_corrections', 'club_matches', 'news', 'dues_payments', 'dues_exemptions', 'cash_entries'];
@@ -101,9 +106,9 @@ function club_row(array $u, string $table, int $id): array {
     if (!$r) fail(Msg::NOT_FOUND, 404);
     return $r;
 }
-function group_filter_sql(array $u, string $column, array &$args): string {
-    $g = allowed_groups($u);
-    if ($g === null) return '';
+/** Listeler bakılan branşla sınırlıdır; $all ise ulaşılabilen bütün branşlar. */
+function group_filter_sql(array $u, string $column, array &$args, bool $all = false): string {
+    $g = allowed_groups($u, $all ? null : $u['sport']);
     if (!$g) return ' AND 1=0';
     $args = array_merge($args, $g);
     return " AND $column IN (" . implode(',', array_fill(0, count($g), '?')) . ')';
@@ -123,6 +128,7 @@ function create_club(string $code, string $name, string $adminName, string $admi
     return tx(function () use ($code, $name, $adminName, $adminPhone, $adminPassword, $sport) {
         q('INSERT INTO clubs(code,name,sport,created_at) VALUES(?,?,?,?)', [$code, $name, $sport, now()]);
         $clubId = (int)App::$pdo->lastInsertId();
+        q('INSERT INTO club_sports(club_id,sport) VALUES(?,?)', [$clubId, $sport]);
         $userId = create_user($clubId, 'admin', $adminName, phone_norm($adminPhone), $adminPassword);
         return ['club_id' => $clubId, 'admin_user_id' => $userId];
     });

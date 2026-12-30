@@ -30,12 +30,10 @@ class _BransSecSayfasiState extends State<BransSecSayfasi> with Yukleyici {
     try {
       await widget.api.istek('club/sport', method: 'POST', govde: {'sport': _secili});
       if (!mounted) return;
-      if (widget.ilk) {
-        await widget.yenile();
-        return;
-      }
-      Navigator.pop(context);
-      bilgiGoster(context, M.bransSecildi(ad));
+      final mesajci = ScaffoldMessenger.of(context);
+      if (!widget.ilk) Navigator.pop(context);
+      await widget.yenile();
+      if (!widget.ilk) mesajci.showSnackBar(SnackBar(content: Text(M.bransSecildi(ad))));
     } catch (e) {
       if (!mounted) return;
       setState(() => _kaydediyor = false);
@@ -51,16 +49,26 @@ class _BransSecSayfasiState extends State<BransSecSayfasi> with Yukleyici {
       body: SafeArea(
         bottom: false,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: EdgeInsets.fromLTRB(widget.ilk ? 20 : 8, 14, 16, 0), child: const SayfaBasligi(M.bransSec)),
+          Padding(padding: EdgeInsets.fromLTRB(widget.ilk ? 20 : 8, 14, 16, 0), child: SayfaBasligi(widget.ilk ? M.bransSec : M.brans)),
           const Padding(padding: EdgeInsets.fromLTRB(20, 6, 20, 12), child: Text(M.bransAciklama, style: TextStyle(color: Renk.gri, height: 1.45))),
           if (mesgul) const LinearProgressIndicator(minHeight: 2),
           if (hata != null) Padding(padding: const EdgeInsets.all(20), child: Column(children: [Text(hata!, style: const TextStyle(color: Renk.kirmizi)), TextButton(onPressed: yukle, child: const Text(M.yenile))])),
           Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 220, mainAxisExtent: 124, mainAxisSpacing: 12, crossAxisSpacing: 12),
-              itemCount: branslar.length,
-              itemBuilder: (_, i) => _BransKarti(brans: branslar[i], secili: branslar[i]['key'] == _secili, sec: _kaydediyor ? null : () => setState(() => _secili = '${branslar[i]['key']}')),
+            child: RefreshIndicator(
+              onRefresh: yukle,
+              child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+                for (final b in branslar)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: _BransKarti(brans: b, secili: b['key'] == _secili, sec: _kaydediyor ? null : () => setState(() => _secili = '${b['key']}')),
+                  ),
+                if (branslar.isNotEmpty && veri.containsKey('license_until')) ...[
+                  const SizedBox(height: 4),
+                  Text(veri['license_until'] == null ? M.lisansSuresiz : M.lisansBitis(tarihGoster('${veri['license_until']}'.split(' ').first)), textAlign: TextAlign.center, style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  const Text(M.lisansNotu, textAlign: TextAlign.center, style: TextStyle(color: Renk.gri, fontSize: 13, height: 1.4)),
+                ],
+              ]),
             ),
           ),
           Container(
@@ -71,7 +79,7 @@ class _BransSecSayfasiState extends State<BransSecSayfasi> with Yukleyici {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 child: SizedBox(
                   width: double.infinity,
-                  child: FilledButton(onPressed: sec.isEmpty || _kaydediyor ? null : () => _kaydet('${sec.first['label']}'), child: Text(sec.isEmpty ? M.bransSec : M.bransKullan('${sec.first['label']}'))),
+                  child: FilledButton(onPressed: sec.isEmpty || _kaydediyor || (!widget.ilk && _secili == '${widget.api.brans['key']}') ? null : () => _kaydet('${sec.first['label']}'), child: Text(sec.isEmpty ? M.bransSec : M.bransKullan('${sec.first['label']}'))),
                 ),
               ),
             ),
@@ -87,6 +95,19 @@ class _BransKarti extends StatelessWidget {
   final Json brans;
   final bool secili;
   final VoidCallback? sec;
+
+  /// Kullanılan ve lisanstaki giriş hakkı: "37 / 100".
+  Widget _hak(String rol, String ad) {
+    final sinir = jsonHarita(brans['limits'])[rol];
+    return Expanded(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FittedBox(fit: BoxFit.scaleDown, child: Text('${jsonHarita(brans['usage'])[rol] ?? 0}${sinir == null ? '' : ' / $sinir'}', style: const TextStyle(color: Colors.white, fontSize: 17, letterSpacing: -0.3, fontWeight: FontWeight.w700))),
+        const SizedBox(height: 2),
+        Text(ad, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.panelYazi, fontSize: 12)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final renkler = brans['colors'] is List ? brans['colors'] as List : const [];
@@ -106,16 +127,19 @@ class _BransKarti extends StatelessWidget {
               child: CustomPaint(
                 painter: BransDeseni('${brans['key']}'),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  padding: const EdgeInsets.all(18),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Icon(bransSimgesi('${brans['key']}'), color: Colors.white, size: 28),
                       const Spacer(),
                       if (secili) Icon(Icons.check_circle_rounded, color: Colors.white, size: 24),
                     ]),
-                    const Spacer(),
-                    Text('${brans['label']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15.5, height: 1.2, fontWeight: FontWeight.w600)),
-                    Text('${brans['events_label']}', style: const TextStyle(color: Renk.panelYazi, fontSize: 12)),
+                    const SizedBox(height: 14),
+                    Text('${brans['label']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, height: 1.2, letterSpacing: -0.3, fontWeight: FontWeight.w700)),
+                    if (brans['usage'] is Map) ...[
+                      const SizedBox(height: 14),
+                      Row(children: [for (final (rol, ad) in const [('parent', 'Veli'), ('athlete', M.hakSporcu), ('coach', 'Hoca')]) _hak(rol, ad)]),
+                    ],
                   ]),
                 ),
               ),
@@ -142,6 +166,7 @@ Future<void> onizlemeAc(BuildContext context, Api api, String rol) async {
       ? '${kisiler.first['id']}'
       : await showModalBottomSheet<String>(
           context: context,
+          useRootNavigator: true,
           showDragHandle: true,
           isScrollControlled: true,
           builder: (c) => SafeArea(
