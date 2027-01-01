@@ -72,12 +72,14 @@ function r_trial_apply(array $b): array {
             if (!$date) fail('Bu idman saati artık uygun değil. Başka bir gün seçin.', 409);
         }
     }
+    $davet = invite_owner($c['id'], (string)($b['invite'] ?? ''));
     add_try($ip); add_try('deneme-kulup:' . $c['id']); trial_purge($c['id']);
     $var = q("SELECT id FROM trial_requests WHERE club_id=? AND phone=? AND child_name=? AND status IN ('new','planned') ORDER BY id DESC LIMIT 1", [$c['id'], $phone, $child])->fetchColumn();
-    if ($var) q("UPDATE trial_requests SET group_id=?,birth_year=?,parent_name=?,trial_date=?,start_time=?,note=?,status='new',updated_at=? WHERE club_id=? AND id=?", [$group, $year, $parent, $date, $time, $note, now(), $c['id'], $var]);
-    else q('INSERT INTO trial_requests(club_id,group_id,child_name,birth_year,parent_name,phone,trial_date,start_time,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [$c['id'], $group, $child, $year, $parent, $phone, $date, $time, $note, now(), now()]);
+    if ($var) q("UPDATE trial_requests SET group_id=?,birth_year=?,parent_name=?,trial_date=?,start_time=?,note=?,status='new',invited_by=COALESCE(invited_by,?),updated_at=? WHERE club_id=? AND id=?", [$group, $year, $parent, $date, $time, $note, $davet, now(), $c['id'], $var]);
+    else q('INSERT INTO trial_requests(club_id,group_id,child_name,birth_year,parent_name,phone,trial_date,start_time,note,invited_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [$c['id'], $group, $child, $year, $parent, $phone, $date, $time, $note, $davet, now(), now()]);
     $id = (int)($var ?: App::$pdo->lastInsertId()); $sys = ['club_id' => $c['id'], 'id' => null];
     notify($sys, club_admins($sys), 'trial', ($var ? 'Deneme başvurusu değişti: ' : 'Deneme başvurusu: ') . $child, implode(' · ', array_filter([(string)$year, $g['name'] ?? '', $date ? trial_when($date, $time) : ''])), $id);
+    if ($davet && !$var) notify($sys, [$davet], 'invite', 'Davetiniz işe yaradı', 'Davet ettiğiniz bir arkadaşınız deneme idmanına başvurdu.');
     $text = "Merhaba, $child ($year doğumlu) için deneme idmanına katılmak istiyoruz.";
     if ($g) $text .= "\nGrup: " . $g['name'] . ' · ' . SPORTS[$g['sport']]['label'];
     if ($date) $text .= "\nİstediğimiz gün: " . trial_when($date, $time) . ($venue === '' ? '' : ", $venue");
@@ -92,12 +94,12 @@ function trial_purge(int $club): void { q("DELETE FROM trial_requests WHERE club
 /** Yönetici bütün başvuruları, hoca yalnız kendi gruplarında günü belli olanları telefonsuz görür. */
 function trial_rows(array $u, string $where = '1=1', array $extra = []): array {
     $args = [$u['club_id'], ...$extra]; $admin = $u['role'] === 'admin';
-    $sql = "SELECT r.id,r.group_id,g.name group_name,g.sport,r.child_name,r.birth_year,r.parent_name,r.phone,r.trial_date,r.start_time,r.note,r.status,r.athlete_id,r.created_at,
+    $sql = "SELECT r.id,r.group_id,g.name group_name,g.sport,r.child_name,r.birth_year,r.parent_name,r.phone,r.trial_date,r.start_time,r.note,r.status,r.athlete_id,r.created_at,(SELECT x.full_name FROM users x WHERE x.club_id=r.club_id AND x.id=r.invited_by) inviter,
             (SELECT v.name FROM schedules s JOIN venues v ON v.club_id=s.club_id AND v.id=s.venue_id WHERE s.club_id=r.club_id AND s.group_id=r.group_id AND s.start_time=r.start_time ORDER BY s.id LIMIT 1) venue_name
             FROM trial_requests r LEFT JOIN club_groups g ON g.club_id=r.club_id AND g.id=r.group_id WHERE r.club_id=? AND $where";
     if (!$admin) $sql .= " AND r.status IN ('planned','came','missed')" . group_filter_sql($u, 'r.group_id', $args, true);
     $rows = q($sql . " ORDER BY CASE r.status WHEN 'new' THEN 0 WHEN 'planned' THEN 1 WHEN 'came' THEN 2 ELSE 3 END,r.trial_date IS NULL,r.trial_date,r.start_time,r.id DESC LIMIT 500", $args)->fetchAll();
-    foreach ($rows as &$r) { $r['when'] = $r['trial_date'] ? trial_when($r['trial_date'], $r['start_time']) : ''; if (!$admin) { $r['phone'] = ''; $r['parent_name'] = ''; } }
+    foreach ($rows as &$r) { $r['when'] = $r['trial_date'] ? trial_when($r['trial_date'], $r['start_time']) : ''; if (!$admin) { $r['phone'] = ''; $r['parent_name'] = ''; unset($r['inviter']); } }
     return $rows;
 }
 function r_trials(array $u): array {
@@ -146,4 +148,5 @@ function r_trial_delete(array $u, array $b): array {
 function trial_join(array $u, int $trialId, int $athleteId): void {
     $t = club_row($u, 'trial_requests', $trialId); if ($t['status'] === 'joined') fail('Bu çocuk kadroya alınmış.', 409);
     q("UPDATE trial_requests SET status='joined',athlete_id=?,updated_at=? WHERE club_id=? AND id=?", [$athleteId, now(), $u['club_id'], $trialId]);
+    if ($t['invited_by']) { $odul = (string)q('SELECT invite_text FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn(); notify($u, [$t['invited_by']], 'invite', 'Davet ettiğiniz arkadaşınız kulübe katıldı', $odul === '' ? 'Teşekkür ederiz.' : "Ödülünüz: $odul"); }
 }

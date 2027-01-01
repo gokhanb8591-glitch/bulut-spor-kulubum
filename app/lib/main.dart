@@ -16,6 +16,7 @@ import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
 import 'maclar.dart';
+import 'kazanc.dart';
 import 'metinler.dart';
 import 'ozet.dart';
 import 'paylas.dart';
@@ -54,18 +55,27 @@ class _UygulamaState extends State<Uygulama> {
   Color _renk = const Color(Ayarlar.anaRenk);
   int _oturum = 0;
 
+  /// Girişten önce ve çıkıştan sonra, bu telefonda son açılan kulübün rengi kalır.
+  void _sonKulupRengi() {
+    final k = widget.api.sonKulup;
+    if (k.isEmpty) return Renk.varsayilan();
+    Renk.kulupRenkleri(renkCoz(k['color_primary'], Ayarlar.anaRenk), renkCoz(k['color_secondary'], Ayarlar.koyuRenk));
+  }
+
   @override
   void initState() {
     super.initState();
+    _sonKulupRengi();
+    _renk = Renk.ana;
     _abonelik = Api.oturumDegisti.stream.listen((_) {
       _gezgin.currentState?.popUntil((r) => r.isFirst);
-      Renk.varsayilan();
+      _sonKulupRengi();
       widget.api.kulup = {};
       widget.api.brans = {};
       widget.api.branslar = [];
       widget.api.rol = '';
       _oturum++;
-      if (mounted) setState(() => _renk = const Color(Ayarlar.anaRenk));
+      if (mounted) setState(() => _renk = Renk.ana);
     });
   }
 
@@ -154,6 +164,7 @@ class _KabukState extends State<Kabuk> {
         _kulup = jsonHarita(d['club']);
       });
       widget.renkDegisti(Renk.ana);
+      if (!widget.api.onizleme) unawaited(widget.api.sonKulupYaz().catchError((_) {}));
     } catch (e) {
       if (mounted) setState(() => _hata = e.toString());
     } finally {
@@ -363,6 +374,7 @@ class DahaSayfasi extends StatelessWidget {
             _satir(Icons.calendar_month_outlined, M.takvim, () => _ac(context, TakvimSayfasi(api: api, rol: rol))),
             _satir(Icons.newspaper_rounded, M.haberler, () => _ac(context, HaberlerSayfasi(api: api, rol: rol))),
             _satir(Icons.notifications_none_rounded, M.bildirimler, () => _ac(context, BildirimlerSayfasi(api: api, rol: rol))),
+            if (rol == 'parent') _satir(Icons.card_giftcard_rounded, M.arkadasGetir, () => _ac(context, DavetSayfasi(api: api)), alt: M.arkadasGetirAlt),
             if (rol == 'parent') _satir(Icons.payments_outlined, M.aidat, () => _ac(context, VeliAidatSayfasi(api: api))),
             if (hoca) _satir(Icons.fact_check_outlined, M.yoklamalar, () => _ac(context, YoklamalarSayfasi(api: api, yonetici: false))),
             if (hoca) _satir(Icons.insights_rounded, M.istatistik, () => _ac(context, IstatistikSayfasi(api: api, yonetici: false))),

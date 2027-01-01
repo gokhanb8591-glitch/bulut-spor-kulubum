@@ -11,6 +11,7 @@ import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
 import 'kasa.dart';
+import 'kazanc.dart';
 import 'kodlar.dart';
 import 'maclar.dart';
 import 'metinler.dart';
@@ -81,6 +82,7 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
     }
   }
 
+  Widget _kazanc() => KazancSayfasi(api: widget.api, denemeAc: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DenemelerSayfasi(api: widget.api, yonetici: true))));
   int _n(String bolum, String ad) => int.tryParse('${jsonHarita(veri[bolum])[ad]}') ?? 0;
   String _adet(String ad, String birim) => veri.isEmpty ? '' : '${_n('counts', ad)} $birim';
 
@@ -109,6 +111,9 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
         PanelIsi(Icons.insights_rounded, M.istatistik, () => _ac(IstatistikSayfasi(api: api, yonetici: true)), alt: M.istatistikAlt, arama: 'rapor katılım oran'),
       ],
       M.para: [
+        PanelIsi(Icons.trending_up_rounded, M.kazancPaneli, () => _ac(_kazanc()), alt: M.kazancPaneliAlt, arama: 'kazanç getiri gelir rapor'),
+        PanelIsi(Icons.notifications_active_outlined, M.aidatTakibi, () => _ac(AidatTakipSayfasi(api: api)), alt: M.aidatTakibiAlt, arama: 'hatırlatma otomatik geciken borç whatsapp'),
+        PanelIsi(Icons.card_giftcard_rounded, M.veliDaveti, () => _ac(DavetlerSayfasi(api: api)), alt: M.veliDavetiAlt, arama: 'davet arkadaş ödül referans indirim'),
         PanelIsi(Icons.payments_outlined, M.aidat, () => _ac(AidatSayfasi(api: api)), alt: veri.isEmpty ? '' : '${aidat['paid_count']}/${aidat['count']} ${M.odeyen}', arama: 'ödeme tahsilat borç geciken hatırlat'),
         PanelIsi(Icons.account_balance_wallet_outlined, M.kasa, () => _ac(KasaSayfasi(api: api)), alt: veri.isEmpty ? '' : api.para(veri['balance']), arama: 'gelir gider para'),
         PanelIsi(Icons.volunteer_activism_outlined, M.muafListesi, () => _ac(MuafSayfasi(api: api)), alt: _adet('exemptions', 'muaf'), arama: 'burs ücretsiz'),
@@ -144,6 +149,8 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
       if (_n('todo', 'over_limit') > 0) (Icons.person_off_outlined, '${_n('todo', 'over_limit')} ${M.pasifOneri}', Renk.kirmizi, () => _ac(AidatSayfasi(api: api))),
       if (_n('todo', 'dues_missing') > 0) (Icons.playlist_add_check_rounded, '${_n('todo', 'dues_missing')} ${M.sporcuyaYazilacak}', Renk.koyuTuruncu, () => _ac(AidatSayfasi(api: api))),
       if ((int.tryParse('${veri['debtors']}') ?? 0) > 0) (Icons.payments_outlined, M.gecikenSporcu(int.parse('${veri['debtors']}'), api.para(jsonHarita(veri['dues'])['overdue_total'])), Renk.kirmizi, () => _ac(AidatSayfasi(api: api))),
+      if (_n('todo', 'reminders') > 0) (Icons.chat_rounded, M.yazilacakVeli(_n('todo', 'reminders')), Renk.yesil, () => _ac(AidatTakipSayfasi(api: api))),
+      if (_n('todo', 'rewards') > 0) (Icons.card_giftcard_rounded, M.bekleyenOdul(_n('todo', 'rewards')), Renk.koyuTuruncu, () => _ac(DavetlerSayfasi(api: api))),
       if (_n('todo', 'no_parent') > 0) (Icons.link_off_rounded, M.velisizSporcu(_n('todo', 'no_parent')), Renk.koyuTuruncu, () => _ac(KadroSayfasi(api: api, yonetici: true, velisiz: true))),
     ];
   }
@@ -275,6 +282,7 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
                 if (bulunan.isNotEmpty) ListeKarti(girinti: 65, satirlar: [for (final i in bulunan) _satir(i.simge, i.ad, i.ac, renk: i.renk, alt: i.alt)]),
               ] else ...[
                 if (veri.isNotEmpty) ...[
+                  if (jsonHarita(veri['earnings']).isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: RenkliKart(brans: '${api.brans['key'] ?? ''}', onTap: () => _ac(_kazanc()), child: KazancOzeti(api: api, ay: jsonHarita(veri['earnings'])))),
                   SayiSeridi([
                     SayiKutusu(sayi: '${_n('counts', 'athletes')}', etiket: M.aktifSporcu, onTap: () => _ac(KadroSayfasi(api: api, yonetici: true))),
                     SayiKutusu(sayi: '${_n('counts', 'passive')}', etiket: M.pasif, renk: _n('counts', 'passive') > 0 ? Renk.koyuTuruncu : null, onTap: () => _ac(PasifSayfasi(api: api))),

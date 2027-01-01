@@ -243,13 +243,13 @@ function r_dues_charge(array $u, array $b): array {
 function r_dues_remind(array $u, array $b): array {
     need_role($u, 'admin'); $period = period_field($b, 'period', date('Y-m'));
     $args = [$u['club_id'], $period]; $view = group_filter_sql($u, 'a.group_id', $args);
-    $rows = q('SELECT a.parent_user_id,a.parent2_user_id,a.id,a.full_name,c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
+    $rows = q('SELECT a.parent_user_id,a.parent2_user_id,a.id,a.full_name,c.due_date,c.amount_kurus-' . PAID_SQL . ' k FROM dues_charges c JOIN athletes a ON a.club_id=c.club_id AND a.id=c.athlete_id
                WHERE c.club_id=? AND c.period=? AND (a.parent_user_id IS NOT NULL OR a.parent2_user_id IS NOT NULL) AND a.deleted_at IS NULL AND c.amount_kurus>' . PAID_SQL . $view, $args)->fetchAll();
     $n = 0;
     foreach ($rows as $r) { $yeni = false; foreach (array_filter([$r['parent_user_id'], $r['parent2_user_id']]) as $veli) {
         if (q("SELECT 1 FROM notifications WHERE club_id=? AND user_id=? AND kind='remind' AND ref_id=? AND created_at>=?", [$u['club_id'], $veli, $r['id'], date('Y-m-d 00:00:00')])->fetchColumn()) continue;
         notify($u, [$veli], 'remind', 'Aidat hatırlatması', "{$r['full_name']} · " . tr_period($period) . ' · kalan ' . number_format($r['k'] / 100, 2, ',', '.'), (int)$r['id']); $yeni = true;
-    } if ($yeni) $n++; }
+    } if ($yeni) { $n++; remind_log($u, $r + ['days' => (int)round((strtotime(date('Y-m-d')) - strtotime($r['due_date'])) / 86400)], 'app'); } }
     return ['count' => $n];
 }
 

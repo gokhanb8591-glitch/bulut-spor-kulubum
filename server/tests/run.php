@@ -795,6 +795,36 @@ check('ayrılabilecekleri yalnız yönetici görür', call('GET', 'risks', [], [
 handle('POST', 'risks/contact', [], ['athlete_id' => $rk, 'note' => 'Arandı'], $A); check('görüşülen çocuk iki hafta listeden düşer', $rb() === null && array_column(handle('GET', 'risks', [], [], $A)['contacted'], 'contact_note', 'id')[$rk] === 'Arandı');
 q('UPDATE retention_contacts SET contacted_at=?', [date('Y-m-d H:i:s', strtotime('-15 days'))]); check('iki hafta sonra yeniden görünür', $rb() !== null);
 
+// ---- Aidat takibi ----
+$ra = (int)q('SELECT a.id FROM athletes a JOIN club_groups g ON g.id=a.group_id WHERE a.club_id=? AND a.parent_user_id IS NOT NULL AND a.is_active=1 AND a.group_id=? ORDER BY a.id LIMIT 1', [$clubA, $vg])->fetchColumn(); $rv = (int)q('SELECT parent_user_id FROM athletes WHERE id=?', [$ra])->fetchColumn();
+q('DELETE FROM dues_payments WHERE club_id=?', [$clubA]); q('DELETE FROM dues_charges WHERE club_id=?', [$clubA]); q("DELETE FROM notifications WHERE club_id=? AND kind='remind'", [$clubA]);
+$borc = function (int $gun, int $k = 100000) use ($clubA, $ra) { $d = date('Y-m-d', strtotime("-$gun days")); q('INSERT INTO dues_charges(club_id,athlete_id,period,amount_kurus,due_date,created_at) VALUES(?,?,?,?,?,?)', [$clubA, $ra, substr($d, 0, 7), $k, $d, now()]); return (int)App::$pdo->lastInsertId(); };
+$ch = $borc(8); $yn = fn() => (int)q("SELECT COUNT(*) FROM notifications WHERE club_id=? AND user_id=? AND kind='remind'", [$clubA, $rv])->fetchColumn(); $ertesi = fn() => q('UPDATE clubs SET remind_checked_on=NULL WHERE id=?', [$clubA]);
+handle('GET', 'home', [], [], $A); check('aidat takibi kapalıyken kendiliğinden hatırlatma gitmez', $yn() === 0);
+$rm = handle('POST', 'reminders/settings', [], ['auto' => 1], $A); $ertesi(); handle('GET', 'home', [], [], $A); check('aidat takibi açılınca sırası gelen veliye bir kez yazılır', $yn() === 1 && $rm['auto'] === 1 && $rm['month']['sent'] === 1);
+q('UPDATE dues_charges SET due_date=? WHERE id=?', [$d15 = date('Y-m-d', strtotime('-8 days')), $ch]); q('UPDATE dues_reminders SET step=1 WHERE club_id=?', [$clubA]); $ertesi(); handle('GET', 'home', [], [], $A); check('sonraki adımda yeniden hatırlatılır', $yn() === 2);
+check('hatırlatma adımları doğru', array_map('remind_step', [-5, -2, 0, 1, 6, 7, 20, 30, 45, 61]) === [null, -2, -2, 1, 1, 7, 15, 30, 30, 60]);
+$rs = array_column(handle('GET', 'reminders', [], [], $A)['rows'], null, 'id')[$ra]; check('WhatsApp sırası hazır mesajla gelir', $rs['waiting'] === 1 && $rs['days'] === 8 && $rs['debt'] === 1000.0 && str_contains($rs['text'], '1.000,00 TL') && $rs['phone'] !== '');
+handle('POST', 'reminders/sent', [], ['athlete_id' => $ra], $A); check('yazılan veli bir hafta sıradan düşer', array_column(handle('GET', 'reminders', [], [], $A)['rows'], 'waiting', 'id')[$ra] === 0);
+check('aidat takibini yalnız kendi yöneticisi görür', !array_filter([$coachA, $parentA], fn($t) => call('GET', 'reminders', [], [], $t)[0] !== 403 || call('POST', 'reminders/settings', [], ['auto' => 1], $t)[0] !== 403 || call('GET', 'earnings', [], [], $t)[0] !== 403 || call('GET', 'invites', [], [], $t)[0] !== 403) && call('POST', 'reminders/sent', [], ['athlete_id' => $ra], $B)[0] === 404 && !in_array($ra, array_column(handle('GET', 'reminders', [], [], $B)['rows'], 'id'), true));
+$e0 = handle('GET', 'earnings', [], [], $A)['month']; handle('POST', 'dues/pay', [], ['charge_id' => $ch, 'amount' => 600], $A); $e1 = handle('GET', 'earnings', [], [], $A);
+check('hatırlatmadan sonra ödenen geciken aidat kazanca yazılır', $e1['month']['late'] === round($e0['late'] + 600, 2) && $e1['month']['late_count'] === 1 && count($e1['trend']) === 6 && handle('GET', 'earnings', [], [], $B)['month']['late'] === 0.0);
+q('DELETE FROM dues_reminders WHERE club_id=?', [$clubA]); check('hatırlatmasız ödeme kazanca yazılmaz', handle('GET', 'earnings', [], [], $A)['month']['late'] === 0.0);
+
+// ---- Veli daveti ----
+$pv = function () use ($clubA, $rv) { return open_session(['club_id' => $clubA, 'id' => $rv])['auth']['access_token']; }; $pT = $pv(); $ay(['open' => 1]);
+check('davet kapalıyken veliye görünmez', handle('GET', 'invite', [], [], $pT) === ['open' => 0]);
+handle('POST', 'invites/settings', [], ['open' => 1, 'text' => 'Bir ay 250 TL indirim', 'amount' => 250], $A); $dv = handle('GET', 'invite', [], [], $pT); $temiz();
+check('veli kendi davet bağlantısını alır', strlen($dv['token']) === 12 && handle('GET', 'invite', [], [], $pT)['token'] === $dv['token'] && $dv['reward'] === 'Bir ay 250 TL indirim' && call('GET', 'invite', [], [], $coachA)[0] === 403);
+$tarih = handle('GET', 'trial/club', ['code' => 'deneme-a'], [], null); $gg = array_values(array_filter($tarih['groups'], fn($g) => $g['slots']))[0]; $bs2 = ['group_id' => $gg['id'], 'date' => $gg['slots'][0]['date'], 'time' => $gg['slots'][0]['time'], 'child_name' => 'Davetli Çocuk', 'invite' => $dv['token']] + $bs;
+handle('POST', 'trial/apply', [], $bs2, null); $dn = handle('GET', 'notifications', [], [], $pT)['rows'][0]; $ds = handle('GET', 'trials', [], [], $A)['rows'][0];
+check('davetle gelen başvuru davet edeni taşır, veliye çocuğun adı gitmez', $ds['inviter'] !== null && $dn['kind'] === 'invite' && !str_contains(json_encode([$dn, handle('GET', 'invite', [], [], $pT)], JSON_UNESCAPED_UNICODE), 'Davetli') && handle('GET', 'invite', [], [], $pT)['counts']['applied'] === 1);
+check('başka kulübün daveti işlemez', invite_owner((int)handle('GET', 'me', [], [], $B)['club']['id'], $dv['token']) === null && call('POST', 'invites/reward', [], ['id' => $ds['id']], $B)[0] === 404 && call('POST', 'invites/reward', [], ['id' => $ds['id']], $A)[0] === 400);
+$dc = handle('POST', 'athletes', [], ['full_name' => 'Davetli Çocuk', 'birth_date' => '2015-01-01', 'group_id' => $cg, 'codes' => 1, 'trial_id' => $ds['id']], $A)['id']; $od = handle('POST', 'invites/reward', [], ['id' => $ds['id'], 'discount' => 1], $A);
+check('ödül davet eden velinin aidatından bir kez düşer', (int)q('SELECT amount_kurus FROM dues_charges WHERE id=?', [$ch])->fetchColumn() === 75000 && str_contains($od['rows'][0]['reward_note'], '250,00') && call('POST', 'invites/reward', [], ['id' => $ds['id'], 'discount' => 1], $A)[0] === 409 && $od['top'][0]['joined'] === 1);
+$e2 = handle('GET', 'earnings', [], [], $A)['month']; check('denemeden gelen sporcu kazanca yazılır', $e2['athletes'] === 1 && $e2['invited'] === 1 && handle('GET', 'panel', [], [], $A)['earnings']['athletes'] === 1);
+$eksik = array_diff(q('SELECT DISTINCT action FROM audit_log')->fetchAll(PDO::FETCH_COLUMN), array_keys(HISTORY_LABELS)); check('yeni işlemlerin geçmişte adı var: ' . implode(',', $eksik), !$eksik); $temiz();
+
 echo "Geçen: $pass\n";
 if ($failures) { echo "KALAN (" . count($failures) . "):\n - " . implode("\n - ", $failures) . "\n"; exit(1); }
 echo "Tüm testler geçti.\n";

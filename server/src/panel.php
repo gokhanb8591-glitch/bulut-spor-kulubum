@@ -24,10 +24,12 @@ function r_panel(array $u): array {
             'corrections' => count(r_corrections($u)['rows']),
             'attendance' => $say("SELECT COUNT(*) FROM trainings t WHERE t.club_id=? AND t.status='scheduled' AND t.training_date>=? AND t.training_date<?", [$club, date('Y-m-d', strtotime('-14 days')), $bugun], 't.group_id'),
             'trials' => $say("SELECT COUNT(*) FROM trial_requests r WHERE r.club_id=? AND r.status='new'", [$club]), 'risks' => count(r_risks($u)['rows']),
+            'reminders' => array_sum(array_column(r_reminders($u)['rows'], 'waiting')), 'rewards' => $say("SELECT COUNT(*) FROM trial_requests r WHERE r.club_id=? AND r.status='joined' AND r.invited_by IS NOT NULL AND r.rewarded_at IS NULL", [$club]),
             'dues_missing' => $d['missing'], 'over_limit' => count($d['over_limit']),
             'no_parent' => $say('SELECT COUNT(*) FROM athletes a WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND a.parent_user_id IS NULL AND a.parent2_user_id IS NULL AND a.user_id IS NULL', [$club], 'a.group_id'),
         ],
         'dues' => $d['summary'], 'debtors' => count(overdue_athletes($u)), 'license_warnings' => license_warnings($club),
+        'earnings' => r_earnings($u, [])['month'],
         'balance' => r_cash($u, [])['balance']['total'],
     ];
 }
@@ -43,6 +45,7 @@ const HISTORY_LABELS = [
     'match.cancel' => 'Maçı iptal etti', 'match.restore' => 'İptal edilen maçı geri aldı', 'match.delete' => 'Maç kaydını sildi', 'match.points' => 'Oyuncu puanlarını girdi', 'match.result' => 'Maç sonucunu girdi', 'match.save' => 'Maç programını kaydetti', 'match.squad' => 'Maç kadrosunu belirledi',
     'news.delete' => 'Haberi sildi', 'news.save' => 'Haber yayınladı', 'preview.start' => 'Başka bir üyenin ekranına baktı', 'training.cancel' => 'İdmanı iptal etti', 'training.generate' => 'İdmanları oluşturdu', 'training.save' => 'İdman ekledi',
     'match.live' => 'Canlı maçı başlattı', 'risk.contact' => 'Ayrılabilecek sporcunun velisiyle görüştü', 'trial.delete' => 'Deneme başvurusunu sildi', 'trial.save' => 'Deneme başvurusunu güncelledi', 'trial.settings' => 'Deneme idmanı ayarını değiştirdi',
+    'reminder.settings' => 'Aidat takibi ayarını değiştirdi', 'reminder.sent' => 'WhatsApp aidat hatırlatması gönderdi', 'invite.settings' => 'Davet ayarını değiştirdi', 'invite.reward' => 'Davet ödülü verdi',
     'user.password' => 'Giriş kodu verdi ya da şifre değiştirdi', 'user.save' => 'Üyeyi kaydetti',
 ];
 /** Kim, ne zaman, ne yaptı. En yeni kayıt başta, elli kayıtlık sayfalar. */

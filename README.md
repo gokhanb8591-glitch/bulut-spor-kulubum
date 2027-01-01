@@ -24,3 +24,7 @@ php tests/run.php                    # yalıtım ve akış testleri (MySQL için
 ```
 
 Yeni kulüp açmak: `php bin/kulup-ekle.php <kod> "<Kulüp Adı>" "<Yönetici Adı>" <telefon>`
+
+## Kulübe özel uygulama
+
+`app/kulupler/ornek` klasörünü kulübün adıyla kopyalayın, `kimlik.env` dosyasını doldurun ve kare `logo.png` koyun. GitHub'da Actions > APK > "Run workflow" bölümünde klasör adını yazınca kulübün kendi adı, logosu ve rengiyle ayrı bir APK `kulup-<klasör>` sürüm sayfasına konur. Ortak uygulama değişmez.

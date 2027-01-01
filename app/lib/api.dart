@@ -37,6 +37,7 @@ class Api {
   static const _kodKey = 'bsk_kulup_kodu_v1';
   static const _telefonKey = 'bsk_telefon_v1';
   static const _adKey = 'bsk_kullanici_v1';
+  static const _sonKulupKey = 'bsk_son_kulup_v1';
   String? _anahtar;
   String sunucu = Ayarlar.varsayilanSunucu;
   bool get girisli => _anahtar != null;
@@ -83,9 +84,38 @@ class Api {
     _anahtar = await _depo.read(key: _anahtarKey);
     final kayitli = await _depo.read(key: _sunucuKey);
     if (kayitli != null && kayitli.isNotEmpty) sunucu = kayitli;
+    try {
+      sonKulup = jsonHarita(jsonDecode(await _depo.read(key: _sonKulupKey) ?? '{}'));
+    } catch (_) {
+      sonKulup = {};
+    }
+  }
+
+  /// Bu telefonda son açılan kulübün adı, rengi ve logosu; giriş ekranı kulübün kendi uygulaması gibi görünür. Kişisel bilgi tutulmaz.
+  Json sonKulup = {};
+  Future<void> sonKulupYaz() async {
+    final yeni = {for (final k in const ['name', 'color_primary', 'color_secondary', 'logo_v']) k: kulup[k]};
+    String? logo = yeni['logo_v'] != null && sonKulup['logo_v'] == yeni['logo_v'] && sonKulup['name'] == yeni['name'] ? sonKulup['logo'] as String? : null;
+    if (logo == null && yeni['logo_v'] != null) {
+      final istemci = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final req = await istemci.getUrl(Uri.parse(logoAdresi()));
+        req.followRedirects = false;
+        yetkiBasliklari.forEach(req.headers.set);
+        final yanit = await req.close().timeout(const Duration(seconds: 20));
+        final parca = await yanit.fold<List<int>>([], (a, b) => a..addAll(b));
+        if (yanit.statusCode == 200 && parca.length < 400000) logo = base64Encode(parca);
+      } finally {
+        istemci.close(force: true);
+      }
+    }
+    sonKulup = {...yeni, if (logo != null) 'logo': logo};
+    await _depo.write(key: _sonKulupKey, value: jsonEncode(sonKulup));
   }
 
   Future<void> sunucuAyarla(String adres) async {
+    await _depo.delete(key: _sonKulupKey);
+    sonKulup = {};
     sunucu = adres.trim();
     await _depo.write(key: _sunucuKey, value: sunucu);
   }

@@ -16,6 +16,7 @@ require_once __DIR__ . '/codes.php';
 require_once __DIR__ . '/trial.php';
 require_once __DIR__ . '/live.php';
 require_once __DIR__ . '/retention.php';
+require_once __DIR__ . '/growth.php';
 
 const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
 
@@ -40,7 +41,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
     }
     // Yönetici başkasının ekranına yalnız bakar; onun adına yanıt veremez, kayıt değiştiremez.
     if ($u['preview'] && $method !== 'GET' && !in_array($key, ['POST logout', 'POST club/sport'], true)) fail('Önizlemedesiniz, burada değişiklik yapılmaz.', 403);
-    passive_tick($u['club_id']);
+    passive_tick($u['club_id']); remind_tick($u['club_id']);
     return match ($key) {
         'POST logout' => r_logout($token),
         'GET me' => r_me($u),
@@ -93,6 +94,14 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST trials' => r_trial_save($u, $body),
         'POST trials/settings' => r_trial_settings($u, $body),
         'POST trials/delete' => r_trial_delete($u, $body),
+        'GET earnings' => r_earnings($u, $query),
+        'GET reminders' => r_reminders($u),
+        'POST reminders/settings' => r_reminders_settings($u, $body),
+        'POST reminders/sent' => r_reminder_sent($u, $body),
+        'GET invite' => r_invite($u),
+        'GET invites' => r_invites($u),
+        'POST invites/settings' => r_invites_settings($u, $body),
+        'POST invites/reward' => r_invite_reward($u, $body),
         'GET risks' => r_risks($u),
         'POST risks/contact' => r_risk_contact($u, $body),
         'GET news' => r_news($u, $query),
@@ -672,6 +681,7 @@ function r_home(array $u): array {
     if (is_family($u)) { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); $out['club_matches'] = club_fixtures($u, 5); return $out; }
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
     $out['today'] = r_trainings($u, ['date_from' => $today, 'date_to' => $today])['rows'];
+    if ($u['role'] === 'parent') $out['invite_open'] = r_invite($u)['open'];
     $out['trials_today'] = trial_rows($u, "r.status IN ('planned','came','missed') AND r.trial_date=?", [$today]);
     if ($u['role'] === 'admin') $out['trials_new'] = (int)q("SELECT COUNT(*) FROM trial_requests WHERE club_id=? AND status='new'", [$u['club_id']])->fetchColumn();
     $args = [$u['club_id'], date('Y-m-01'), $today];

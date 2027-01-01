@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      kulup:
+        description: "Kulübe özel uygulama: app/kulupler altındaki klasör adı. Ortak uygulama için boş bırakın."
+        default: ""
 jobs:
   sunucu-testleri:
     runs-on: ubuntu-latest
@@ -30,7 +34,19 @@ jobs:
       - name: Kimlik ayarlarını oku
         working-directory: app
         run: |
-          set -a; . ./kimlik.env; set +a
+          KULUP="${{ inputs.kulup }}"
+          DOSYA=./kimlik.env
+          CIKIS=bulut-spor-kulubum
+          ETIKET=son-surum
+          if [ -n "$KULUP" ]; then
+            echo "$KULUP" | grep -qE '^[a-z0-9-]{2,40}$' || { echo "Klasör adı geçersiz"; exit 1; }
+            DOSYA="./kulupler/$KULUP/kimlik.env"; CIKIS="$KULUP"; ETIKET="kulup-$KULUP"
+            # Simge ve açılış ekranı da kulübün logosu olur; öndeki görselin çevresinde boşluk bırakılır
+            convert "kulupler/$KULUP/logo.png" -resize 1024x1024 -gravity center -background none -extent 1024x1024 assets/logo.png
+            convert "kulupler/$KULUP/logo.png" -resize 600x600 -gravity center -background none -extent 1024x1024 assets/logo_on.png
+          fi
+          set -a; . "$DOSYA"; set +a
+          { echo "CIKIS=$CIKIS"; echo "ETIKET=$ETIKET"; echo "CLUB_CODE=${CLUB_CODE:-}"; echo "CLUB_COLOR=${CLUB_COLOR:-0xFF167BB2}"; } >> "$GITHUB_ENV"
           echo "APP_ID=$APP_ID" >> "$GITHUB_ENV"
           echo "APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
           echo "API_BASE=$API_BASE" >> "$GITHUB_ENV"
@@ -82,12 +98,13 @@ jobs:
           EOF
       - name: APK derle
         working-directory: app
-        run: flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE" --dart-define=CLUB_CODE="$CLUB_CODE" --dart-define=CLUB_COLOR="$CLUB_COLOR"
       - uses: actions/upload-artifact@v4
         with:
           name: bulut-spor-kulubum-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
       - name: APK'yı deponun apk dalına koy
+        if: ${{ !inputs.kulup }}
         run: |
           mkdir /tmp/apk-dali
           cp app/build/app/outputs/flutter-apk/app-release.apk /tmp/apk-dali/bulut-spor-kulubum.apk
@@ -101,15 +118,15 @@ jobs:
       - name: Küçük APK derle (arm64)
         working-directory: app
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk /tmp/bulut-spor-kulubum-butun-telefonlar.apk
-          YALNIZ_ARM64=1 flutter build apk --release --target-platform android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE"
-          cp build/app/outputs/flutter-apk/app-release.apk /tmp/bulut-spor-kulubum.apk
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/$CIKIS-butun-telefonlar.apk
+          YALNIZ_ARM64=1 flutter build apk --release --target-platform android-arm64 --dart-define=APP_NAME="$APP_NAME" --dart-define=API_BASE="$API_BASE" --dart-define=CLUB_CODE="$CLUB_CODE" --dart-define=CLUB_COLOR="$CLUB_COLOR"
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/$CIKIS.apk
           ls -l /tmp/*.apk
       - name: İki APK da sabit anahtarla mı imzalı
         run: |
           beklenen=$(keytool -exportcert -alias androiddebugkey -keystore app/deneme-imza/deneme.keystore -storepass android | sha256sum | cut -d' ' -f1)
           araci=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
-          for f in /tmp/bulut-spor-kulubum*.apk; do
+          for f in /tmp/$CIKIS*.apk; do
             "$araci" verify --print-certs "$f" | tee /tmp/imza.txt
             grep -q "$beklenen" /tmp/imza.txt || { echo "$f başka anahtarla imzalı"; exit 1; }
           done
@@ -119,5 +136,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           # Etiket sabit kalır; böylece indirme bağlantısı her sürümde aynıdır
-          gh release view son-surum >/dev/null 2>&1 || gh release create son-surum --target "$GITHUB_SHA" --title "Son sürüm" --notes "Telefona bulut-spor-kulubum.apk dosyasını indirin. O dosya kurulmazsa (eski telefonlar) bulut-spor-kulubum-butun-telefonlar.apk dosyasını deneyin."
-          gh release upload son-surum /tmp/bulut-spor-kulubum.apk /tmp/bulut-spor-kulubum-butun-telefonlar.apk --clobber
+          gh release view "$ETIKET" >/dev/null 2>&1 || gh release create "$ETIKET" --target "$GITHUB_SHA" --title "$APP_NAME" --notes "Telefona $CIKIS.apk dosyasını indirin. O dosya kurulmazsa (eski telefonlar) $CIKIS-butun-telefonlar.apk dosyasını deneyin."
+          gh release upload "$ETIKET" /tmp/$CIKIS.apk /tmp/$CIKIS-butun-telefonlar.apk --clobber

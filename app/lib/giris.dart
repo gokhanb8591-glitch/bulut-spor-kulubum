@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -12,11 +14,14 @@ import 'tema.dart';
 
 /// Giriş ekranlarının renkli üst bölümü. [simge] boşsa uygulamanın logosu görünür.
 class GirisUstu extends StatelessWidget {
-  const GirisUstu({super.key, required this.baslik, required this.alt, this.simge, this.yukseklik = 236});
+  const GirisUstu({super.key, required this.baslik, required this.alt, this.simge, this.yukseklik = 236, this.logo});
   final String baslik;
   final String alt;
   final IconData? simge;
   final double yukseklik;
+
+  /// Kulübün logosu; yoksa uygulamanın kendi logosu görünür.
+  final Uint8List? logo;
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -37,7 +42,7 @@ class GirisUstu extends StatelessWidget {
                     height: simge == null ? 104 : 76,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(simge == null ? 28 : 24), boxShadow: const [BoxShadow(color: Color(0x33101828), blurRadius: 24, offset: Offset(0, 10))]),
-                    child: simge == null ? Image.asset('assets/logo.png', width: 84, height: 84) : Icon(simge, color: Renk.ana, size: 38),
+                    child: simge == null && logo != null ? Image.memory(logo!, width: 80, height: 80, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => Image.asset('assets/logo.png', width: 84, height: 84)) : simge == null ? Image.asset('assets/logo.png', width: 84, height: 84) : Icon(simge, color: Renk.ana, size: 38),
                   ),
                   const SizedBox(height: 16),
                   Text(baslik, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 23, letterSpacing: -0.5, fontWeight: FontWeight.w700)),
@@ -66,6 +71,15 @@ class HesapSecSayfasi extends StatelessWidget {
         kaydet: (d) => api.sunucuAyarla('${d['adres']}'),
       );
 
+  Uint8List? _logo() {
+    try {
+      final l = api.sonKulup['logo'];
+      return l is String ? base64Decode(l) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Widget _kart(BuildContext context, IconData simge, String ad, String alt, Widget sayfa) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: Kart(
@@ -93,7 +107,7 @@ class HesapSecSayfasi extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Renk.zemin,
         body: ListView(padding: EdgeInsets.zero, children: [
-          const GirisUstu(baslik: Ayarlar.uygulamaAdi, alt: M.hesapSec, yukseklik: 300),
+          GirisUstu(baslik: '${api.sonKulup['name'] ?? Ayarlar.uygulamaAdi}', alt: M.hesapSec, yukseklik: 300, logo: _logo()),
           Center(
             child: Container(
               constraints: const BoxConstraints(maxWidth: 480),
@@ -102,8 +116,8 @@ class HesapSecSayfasi extends StatelessWidget {
                 _kart(context, Icons.shield_rounded, M.yonetimHesabi, M.yonetimHesabiAlt, GirisSayfasi(api: api)),
                 _kart(context, Icons.family_restroom_rounded, M.veliHesabi, M.veliHesabiAlt, UyeGirisSayfasi(api: api, sporcu: false)),
                 _kart(context, Icons.directions_run_rounded, M.sporcuHesabi, M.sporcuHesabiAlt, UyeGirisSayfasi(api: api, sporcu: true)),
-                _kart(context, Icons.emoji_people_rounded, M.denemeIdmani, M.denemeIdmaniAlt, DenemeKulupSayfasi(api: api)),
-                TextButton(onPressed: () => _sunucu(context), child: const Text(M.sunucuAyari, style: TextStyle(color: Renk.gri))),
+                _kart(context, Icons.emoji_people_rounded, M.denemeIdmani, M.denemeIdmaniAlt, Ayarlar.kulupKodu.isEmpty ? DenemeKulupSayfasi(api: api) : DenemeFormSayfasi(api: api, kod: Ayarlar.kulupKodu)),
+                if (Ayarlar.kulupKodu.isEmpty) TextButton(onPressed: () => _sunucu(context), child: const Text(M.sunucuAyari, style: TextStyle(color: Renk.gri))),
               ]),
             ),
           ),
@@ -582,7 +596,7 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
       _hata = null;
     });
     try {
-      await widget.api.giris(_kod.text, _telefon.text, _sifre.text);
+      await widget.api.giris(Ayarlar.kulupKodu.isEmpty ? _kod.text : Ayarlar.kulupKodu, _telefon.text, _sifre.text);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -610,8 +624,10 @@ class _GirisSayfasiState extends State<GirisSayfasi> {
                     constraints: const BoxConstraints(maxWidth: 440),
                     padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      TextField(controller: _kod, autocorrect: false, decoration: const InputDecoration(labelText: M.kulupKodu, prefixIcon: Icon(Icons.shield_outlined, size: 21))),
-                      const SizedBox(height: 12),
+                      if (Ayarlar.kulupKodu.isEmpty) ...[
+                        TextField(controller: _kod, autocorrect: false, decoration: const InputDecoration(labelText: M.kulupKodu, prefixIcon: Icon(Icons.shield_outlined, size: 21))),
+                        const SizedBox(height: 12),
+                      ],
                       TextField(controller: _telefon, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: M.telefon, prefixIcon: Icon(Icons.phone_outlined, size: 21))),
                       const SizedBox(height: 12),
                       TextField(controller: _sifre, obscureText: true, onSubmitted: (_) => _gir(), decoration: const InputDecoration(labelText: M.sifre, prefixIcon: Icon(Icons.lock_outline_rounded, size: 21))),

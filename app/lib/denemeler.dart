@@ -240,6 +240,7 @@ class _DenemelerSayfasiState extends State<DenemelerSayfasi> with Yukleyici {
               ),
           ]),
           if ('${d['when']}'.isNotEmpty) BilgiSatiri(Icons.event_rounded, '${d['when']}${d['venue_name'] == null ? '' : ' · ${d['venue_name']}'}'),
+          if ('${d['inviter'] ?? ''}'.isNotEmpty) BilgiSatiri(Icons.card_giftcard_rounded, M.davetEden('${d['inviter']}')),
           if ('${d['note']}'.isNotEmpty) BilgiSatiri(Icons.notes_rounded, '${d['note']}'),
           if (durum != 'joined' && durum != 'closed' && (y || gunu)) ...[
             const SizedBox(height: 12),
