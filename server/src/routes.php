@@ -18,6 +18,7 @@ require_once __DIR__ . '/live.php';
 require_once __DIR__ . '/retention.php';
 require_once __DIR__ . '/growth.php';
 require_once __DIR__ . '/player.php';
+require_once __DIR__ . '/daily.php';
 
 const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
 
@@ -43,7 +44,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
     }
     // Yönetici başkasının ekranına yalnız bakar; onun adına yanıt veremez, kayıt değiştiremez.
     if ($u['preview'] && $method !== 'GET' && !in_array($key, ['POST logout', 'POST club/sport'], true)) fail('Önizlemedesiniz, burada değişiklik yapılmaz.', 403);
-    passive_tick($u['club_id']); remind_tick($u['club_id']); player_tick($u['club_id']);
+    passive_tick($u['club_id']); remind_tick($u['club_id']); player_tick($u['club_id']); exam_tick($u['club_id']);
     return match ($key) {
         'POST logout' => r_logout($token),
         'GET me' => r_me($u),
@@ -117,6 +118,24 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'GET tasks/video-link' => r_task_video_link($u, $query),
         'GET letter' => r_letter($u, $query),
         'GET season' => r_season($u, $query),
+        'GET handover' => r_handover($u, $query),
+        'POST handover' => r_handover_save($u, $body),
+        'GET daily/settings' => r_daily_settings($u),
+        'POST daily/settings' => r_daily_settings_save($u, $body),
+        'GET carpools' => r_carpools($u),
+        'POST carpools' => r_carpool_save($u, $body),
+        'POST carpools/leave' => r_carpool_leave($u, $body),
+        'POST carpools/ride' => r_carpool_ride($u, $body),
+        'GET exams' => r_exams($u, $query),
+        'POST exams' => r_exam_save($u, $body),
+        'POST exams/delete' => r_exam_delete($u, $body),
+        'POST exams/plan' => r_exam_plan($u, $body),
+        'POST exams/decide' => r_exam_decide($u, $body),
+        'POST ask' => r_ask($u, $body),
+        'GET answers' => r_answers($u),
+        'POST answers' => r_answer_save($u, $body),
+        'POST answers/delete' => r_answer_delete($u, $body),
+        'GET weather' => r_weather($u),
         'GET risks' => r_risks($u),
         'POST risks/contact' => r_risk_contact($u, $body),
         'GET news' => r_news($u, $query),
@@ -265,7 +284,7 @@ function r_group_save(array $u, array $b): array {
 
 function r_venues(array $u): array {
     need_role($u, 'admin', 'coach');
-    return ['rows' => q('SELECT id,name,address,is_active FROM venues WHERE club_id=? ORDER BY name', [$u['club_id']])->fetchAll()];
+    return ['rows' => q('SELECT id,name,address,is_active,outdoor FROM venues WHERE club_id=? ORDER BY name', [$u['club_id']])->fetchAll()];
 }
 function r_venue_save(array $u, array $b): array {
     need_role($u, 'admin');
@@ -277,6 +296,7 @@ function r_venue_save(array $u, array $b): array {
     if (preg_match('#^\s*[a-z][a-z0-9+.-]*:#i', $address) && !preg_match('#^https://[^\s]+$#i', $address)) fail('Harita bağlantısı https:// ile başlamalı.');
     if ($id) { $old = club_row($u, 'venues', $id); if (!array_key_exists('address', $b)) $address = $old['address']; q('UPDATE venues SET name=?,address=?,is_active=? WHERE club_id=? AND id=?', [$name, $address, $active, $u['club_id'], $id]); }
     else { q('INSERT INTO venues(club_id,name,address,is_active) VALUES(?,?,?,?)', [$u['club_id'], $name, $address, $active]); $id = (int)App::$pdo->lastInsertId(); }
+    if (array_key_exists('outdoor', $b)) q('UPDATE venues SET outdoor=? WHERE club_id=? AND id=?', [$b['outdoor'] === null || $b['outdoor'] === '' ? null : ((int)$b['outdoor'] ? 1 : 0), $u['club_id'], $id]);
     return ['id' => $id];
 }
 
@@ -547,7 +567,8 @@ function r_attendance(array $u, array $qy): array {
                LEFT JOIN attendance at ON at.club_id=a.club_id AND at.athlete_id=a.id AND at.training_id=?
                WHERE a.club_id=? AND ((a.group_id=? AND a.is_active=1) OR at.status IS NOT NULL) ORDER BY a.full_name',
               [$t['id'], $t['id'], $u['club_id'], $t['group_id']])->fetchAll();
-    foreach ($rows as &$r) { $r['photo_v'] = photo_version($r['photo_path']); unset($r['photo_path']); }
+    $hafif = exam_light($u, (int)$t['id']);
+    foreach ($rows as &$r) { $r['photo_v'] = photo_version($r['photo_path']); $r['light'] = $hafif[(int)$r['athlete_id']] ?? null; unset($r['photo_path']); }
     $t['group_name'] = (string)q('SELECT name FROM club_groups WHERE club_id=? AND id=?', [$u['club_id'], $t['group_id']])->fetchColumn();
     $t['venue_name'] = $t['venue_id'] ? (string)q('SELECT name FROM venues WHERE club_id=? AND id=?', [$u['club_id'], $t['venue_id']])->fetchColumn() : null;
     return ['training' => $t, 'rows' => $rows];
@@ -583,7 +604,7 @@ function r_attendance_save(array $u, array $b): array {
     if ($t['status'] === 'approved') fail('Onaylanmış idman kilitlidir. Düzeltme isteği üzerinden değiştirin.', 409);
     if ((int)($b['revision'] ?? 0) !== (int)$t['revision']) fail('Yoklama başka biri tarafından değiştirildi. Yenileyin.', 409);
     $items = attendance_items($u, $t, $b);
-    tx(fn() => attendance_write($u, $t, $items, $u['id']));
+    tx(function () use ($u, $t, $items) { attendance_write($u, $t, $items, $u['id']); arrivals_mark($u, $t, $items); });
     audit($u, 'attendance.save', 'training', (int)$t['id'], ['count' => count($items)]);
     return ['revision' => (int)$t['revision'] + 1];
 }
@@ -693,11 +714,16 @@ function r_home(array $u): array {
         $out['dues'] = $d['summary'] + ['missing' => $d['missing']]; $out['license_warnings'] = license_warnings($u['club_id']);
         $out['is_demo'] = q('SELECT code FROM clubs WHERE id=?', [$u['club_id']])->fetchColumn() === 'ornek' && (!q('SELECT 1 FROM dues_charges WHERE club_id=?', [$u['club_id']])->fetchColumn() || !q('SELECT 1 FROM training_replies WHERE club_id=?', [$u['club_id']])->fetchColumn());
     }
-    if (is_family($u)) { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); $out['club_matches'] = club_fixtures($u, 5); return $out; }
+    if (is_family($u)) {
+        $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); $out['club_matches'] = club_fixtures($u, 5);
+        if ($u['role'] === 'parent') { $out['invite_open'] = r_invite($u)['open']; $out['carpool_open'] = (int)carpool_on($u); }
+        return $out;
+    }
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
     $out['today'] = r_trainings($u, ['date_from' => $today, 'date_to' => $today])['rows'];
-    if ($u['role'] === 'parent') $out['invite_open'] = r_invite($u)['open'];
     $out['trials_today'] = trial_rows($u, "r.status IN ('planned','came','missed') AND r.trial_date=?", [$today]);
+    $xa = [$u['club_id'], $today]; $xv = group_filter_sql($u, 'a.group_id', $xa); $out['exams_waiting'] = (int)q("SELECT COUNT(*) FROM exams e JOIN athletes a ON a.club_id=e.club_id AND a.id=e.athlete_id WHERE e.club_id=? AND e.exam_date>=? AND e.status='waiting' AND a.is_active=1$xv", $xa)->fetchColumn();
+    $va = [$u['club_id']]; $vv = group_filter_sql($u, 't.group_id', $va); $out['videos_waiting'] = (int)q("SELECT COUNT(*) FROM task_videos v JOIN home_tasks t ON t.club_id=v.club_id AND t.id=v.task_id WHERE v.club_id=? AND v.status='sent' AND t.deleted_at IS NULL$vv", $va)->fetchColumn();
     if ($u['role'] === 'admin') $out['trials_new'] = (int)q("SELECT COUNT(*) FROM trial_requests WHERE club_id=? AND status='new'", [$u['club_id']])->fetchColumn();
     $args = [$u['club_id'], date('Y-m-01'), $today];
     $rate = q("SELECT COUNT(*) total, SUM(CASE WHEN x.status IN ('present','late') THEN 1 ELSE 0 END) came FROM attendance x

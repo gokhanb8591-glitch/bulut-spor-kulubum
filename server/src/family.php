@@ -38,7 +38,10 @@ function child_summary(array $u, array $c): array {
     // Sporcuya kendi hesabında borç bilgisi verilmez.
     $dues = $u['role'] === 'athlete' ? ['charges' => [], 'debt' => 0] : r_dues_athlete($u, ['athlete_id' => $c['id']]);
     $late = array_filter($dues['charges'], fn($x) => $x['status'] === 'overdue');
-    return $c + ['next_training' => $next, 'upcoming' => $upcoming, 'coaches' => group_coach_names($u, (int)$c['group_id']),
+    $k = card_data($u, club_row($u, 'athletes', (int)$c['id']));
+    return $c + ['arrival' => arrival_today($u, (int)$c['id']), 'overall' => $k['overall'], 'overall_before' => $k['overall_before'],
+        'open_tasks' => $active ? (int)q("SELECT COUNT(*) FROM home_tasks t WHERE t.club_id=? AND t.group_id=? AND t.deleted_at IS NULL AND t.due_date>=? AND NOT EXISTS(SELECT 1 FROM task_videos v WHERE v.club_id=t.club_id AND v.task_id=t.id AND v.athlete_id=? AND v.status IN ('sent','ok'))", [$u['club_id'], $c['group_id'], date('Y-m-d'), $c['id']])->fetchColumn() : 0,
+        'next_training' => $next, 'upcoming' => $upcoming, 'coaches' => group_coach_names($u, (int)$c['group_id']),
         'next_match' => $active ? (match_rows($u, "m.status='scheduled' AND m.match_date>=? AND m.group_id=?", [date('Y-m-d'), $c['group_id']], 'm.match_date,m.start_time,m.id', 1)[0] ?? null) : null,
         'month' => ['total' => (int)$m['total'], 'came' => (int)$m['came']], 'recent' => array_reverse($recent),
         'debt' => $dues['debt'], 'overdue' => round(array_sum(array_column($late, 'remaining')), 2), 'has_dues' => $dues['charges'] ? 1 : 0];
