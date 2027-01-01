@@ -17,6 +17,7 @@ require_once __DIR__ . '/trial.php';
 require_once __DIR__ . '/live.php';
 require_once __DIR__ . '/retention.php';
 require_once __DIR__ . '/growth.php';
+require_once __DIR__ . '/player.php';
 
 const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
 
@@ -31,6 +32,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
     if ($method === 'GET' && $route === 'trial/club') return r_trial_club($query);
     if ($method === 'GET' && $route === 'trial/logo') return r_trial_logo($query);
     if ($method === 'POST' && $route === 'trial/apply') return r_trial_apply($body);
+    if ($method === 'GET' && $route === 'media') return r_media($query);
     $u = auth_user($token);
     $key = $method . ' ' . $route;
     if (license_sync($u['club_id'])) $u = auth_user($token);
@@ -41,7 +43,7 @@ function handle(string $method, string $route, array $query, array $body, ?strin
     }
     // Yönetici başkasının ekranına yalnız bakar; onun adına yanıt veremez, kayıt değiştiremez.
     if ($u['preview'] && $method !== 'GET' && !in_array($key, ['POST logout', 'POST club/sport'], true)) fail('Önizlemedesiniz, burada değişiklik yapılmaz.', 403);
-    passive_tick($u['club_id']); remind_tick($u['club_id']);
+    passive_tick($u['club_id']); remind_tick($u['club_id']); player_tick($u['club_id']);
     return match ($key) {
         'POST logout' => r_logout($token),
         'GET me' => r_me($u),
@@ -102,6 +104,19 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'GET invites' => r_invites($u),
         'POST invites/settings' => r_invites_settings($u, $body),
         'POST invites/reward' => r_invite_reward($u, $body),
+        'GET card' => r_card($u, $query),
+        'GET cards' => r_cards($u, $query),
+        'POST card' => r_card_save($u, $body),
+        'GET league' => r_league($u, $query),
+        'GET tasks' => r_tasks($u, $query),
+        'POST tasks' => r_task_save($u, $body),
+        'POST tasks/delete' => r_task_delete($u, $body),
+        'POST tasks/upload' => r_task_upload($u, $body),
+        'GET tasks/videos' => r_task_videos($u, $query),
+        'POST tasks/review' => r_task_review($u, $body),
+        'GET tasks/video-link' => r_task_video_link($u, $query),
+        'GET letter' => r_letter($u, $query),
+        'GET season' => r_season($u, $query),
         'GET risks' => r_risks($u),
         'POST risks/contact' => r_risk_contact($u, $body),
         'GET news' => r_news($u, $query),

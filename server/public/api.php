@@ -24,9 +24,21 @@ try {
     $data = handle($method, $route, $query, $body, $token);
     if (isset($data['__file'])) {
         header('Content-Type: ' . $data['__type']);
-        header('Content-Length: ' . filesize($data['__file']));
-        header('Cache-Control: private, max-age=86400');
-        readfile($data['__file']);
+        $boy = filesize($data['__file']); $bas = 0; $son = $boy - 1;
+        header('Cache-Control: private, max-age=' . ($data['__type'] === 'video/mp4' ? 0 : 86400));
+        if ($data['__type'] === 'video/mp4') {
+            // Oynatıcı videoyu parça parça ister.
+            header('Accept-Ranges: bytes'); header('Referrer-Policy: no-referrer');
+            if (preg_match('/^bytes=(\d*)-(\d*)$/', $_SERVER['HTTP_RANGE'] ?? '', $r) && $r[1] . $r[2] !== '') {
+                if ($r[1] === '') $bas = max(0, $boy - (int)$r[2]); else { $bas = (int)$r[1]; if ($r[2] !== '') $son = min($son, (int)$r[2]); }
+                if ($bas > $son) { http_response_code(416); header("Content-Range: bytes */$boy"); exit; }
+                http_response_code(206); header("Content-Range: bytes $bas-$son/$boy");
+            }
+        }
+        header('Content-Length: ' . ($son - $bas + 1));
+        while (ob_get_level()) ob_end_clean();
+        $d = fopen($data['__file'], 'rb'); fseek($d, $bas);
+        for ($kalan = $son - $bas + 1; $kalan > 0 && !feof($d); $kalan -= strlen($p)) { $p = (string)fread($d, min(65536, $kalan)); if ($p === '') break; echo $p; flush(); }
         exit;
     }
     echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);

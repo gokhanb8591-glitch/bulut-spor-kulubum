@@ -45,6 +45,7 @@ const HISTORY_LABELS = [
     'match.cancel' => 'Maçı iptal etti', 'match.restore' => 'İptal edilen maçı geri aldı', 'match.delete' => 'Maç kaydını sildi', 'match.points' => 'Oyuncu puanlarını girdi', 'match.result' => 'Maç sonucunu girdi', 'match.save' => 'Maç programını kaydetti', 'match.squad' => 'Maç kadrosunu belirledi',
     'news.delete' => 'Haberi sildi', 'news.save' => 'Haber yayınladı', 'preview.start' => 'Başka bir üyenin ekranına baktı', 'training.cancel' => 'İdmanı iptal etti', 'training.generate' => 'İdmanları oluşturdu', 'training.save' => 'İdman ekledi',
     'match.live' => 'Canlı maçı başlattı', 'risk.contact' => 'Ayrılabilecek sporcunun velisiyle görüştü', 'trial.delete' => 'Deneme başvurusunu sildi', 'trial.save' => 'Deneme başvurusunu güncelledi', 'trial.settings' => 'Deneme idmanı ayarını değiştirdi',
+    'card.save' => 'Oyuncu kartına puan verdi', 'task.save' => 'Evde görev verdi', 'task.delete' => 'Evde görevi sildi', 'task.review' => 'Evde görev videosunu değerlendirdi',
     'reminder.settings' => 'Aidat takibi ayarını değiştirdi', 'reminder.sent' => 'WhatsApp aidat hatırlatması gönderdi', 'invite.settings' => 'Davet ayarını değiştirdi', 'invite.reward' => 'Davet ödülü verdi',
     'user.password' => 'Giriş kodu verdi ya da şifre değiştirdi', 'user.save' => 'Üyeyi kaydetti',
 ];
