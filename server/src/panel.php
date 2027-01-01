@@ -23,6 +23,7 @@ function r_panel(array $u): array {
         'todo' => [
             'corrections' => count(r_corrections($u)['rows']),
             'attendance' => $say("SELECT COUNT(*) FROM trainings t WHERE t.club_id=? AND t.status='scheduled' AND t.training_date>=? AND t.training_date<?", [$club, date('Y-m-d', strtotime('-14 days')), $bugun], 't.group_id'),
+            'trials' => $say("SELECT COUNT(*) FROM trial_requests r WHERE r.club_id=? AND r.status='new'", [$club]), 'risks' => count(r_risks($u)['rows']),
             'dues_missing' => $d['missing'], 'over_limit' => count($d['over_limit']),
             'no_parent' => $say('SELECT COUNT(*) FROM athletes a WHERE a.club_id=? AND a.is_active=1 AND a.deleted_at IS NULL AND a.parent_user_id IS NULL AND a.parent2_user_id IS NULL AND a.user_id IS NULL', [$club], 'a.group_id'),
         ],
@@ -41,6 +42,7 @@ const HISTORY_LABELS = [
     'dues.pay' => 'Aidat aldı', 'dues.pay_cancel' => 'Aidat tahsilatını iptal etti', 'exemption.delete' => 'Muafiyeti kaldırdı', 'exemption.save' => 'Muafiyet ekledi', 'group.save' => 'Grubu kaydetti',
     'match.cancel' => 'Maçı iptal etti', 'match.restore' => 'İptal edilen maçı geri aldı', 'match.delete' => 'Maç kaydını sildi', 'match.points' => 'Oyuncu puanlarını girdi', 'match.result' => 'Maç sonucunu girdi', 'match.save' => 'Maç programını kaydetti', 'match.squad' => 'Maç kadrosunu belirledi',
     'news.delete' => 'Haberi sildi', 'news.save' => 'Haber yayınladı', 'preview.start' => 'Başka bir üyenin ekranına baktı', 'training.cancel' => 'İdmanı iptal etti', 'training.generate' => 'İdmanları oluşturdu', 'training.save' => 'İdman ekledi',
+    'match.live' => 'Canlı maçı başlattı', 'risk.contact' => 'Ayrılabilecek sporcunun velisiyle görüştü', 'trial.delete' => 'Deneme başvurusunu sildi', 'trial.save' => 'Deneme başvurusunu güncelledi', 'trial.settings' => 'Deneme idmanı ayarını değiştirdi',
     'user.password' => 'Giriş kodu verdi ya da şifre değiştirdi', 'user.save' => 'Üyeyi kaydetti',
 ];
 /** Kim, ne zaman, ne yaptı. En yeni kayıt başta, elli kayıtlık sayfalar. */

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'aidat.dart';
 import 'api.dart';
+import 'denemeler.dart';
 import 'haberler.dart';
 import 'maclar.dart';
 import 'metinler.dart';
@@ -31,6 +32,7 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
     'training': (Icons.event_busy_rounded, Renk.kirmizi),
     'reply': (Icons.event_busy_rounded, Color(0xFFC77700)),
     'correction': (Icons.rule_rounded, Renk.mavi),
+    'trial': (Icons.emoji_people_rounded, Renk.yesil),
     'member': (Icons.how_to_reg_rounded, Renk.yesil),
     'passive': (Icons.person_off_rounded, Renk.kirmizi),
   };
@@ -57,6 +59,7 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
       'training' => TakvimSayfasi(api: widget.api, rol: widget.rol),
       'dues' when widget.rol == 'parent' => VeliAidatSayfasi(api: widget.api),
       'member' when widget.rol == 'admin' => SporcuKodlariSayfasi(api: widget.api, sporcuId: '${b['ref_id']}'),
+      'trial' when widget.rol == 'admin' || widget.rol == 'coach' => DenemelerSayfasi(api: widget.api, yonetici: widget.rol == 'admin'),
       'passive' when widget.rol == 'admin' => PasifSayfasi(api: widget.api),
       'correction' when widget.rol == 'admin' => DuzeltmelerSayfasi(api: widget.api),
       _ => null,

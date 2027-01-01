@@ -25,10 +25,12 @@ function individual_titles(array $rows): array {
     foreach ($rows as &$r) if (!sport_template($r['sport'])['team']) { $r['title'] = $r['title'] !== '' ? $r['title'] : $r['opponent']; $r['opponent'] = ''; }
     return $rows;
 }
+/** Canlı maçta 1 (oynanıyor) ya da 2 (ara); unutulup kapatılmamış maç ertesi günden sonra canlı sayılmaz. */
+function live_sql(): string { $d = date('Y-m-d', strtotime('-1 day')); return "CASE WHEN m.status='scheduled' AND m.live_status>0 AND m.match_date>='$d' THEN m.live_status ELSE 0 END live,m.live_our,m.live_their"; }
 function match_rows(array $u, string $where, array $whereArgs, string $order, int $limit): array {
     $args = array_merge([$u['club_id']], $whereArgs);
     $sql = "SELECT m.id,m.group_id,g.name group_name,g.sport,m.title,m.opponent,m.is_home,m.place,m.match_date,m.start_time,m.note,m.status,
-            m.our_score,m.their_score,m.score_detail,m.result_note,
+            m.our_score,m.their_score,m.score_detail,m.result_note," . live_sql() . ",
             (SELECT COUNT(*) FROM match_squad s WHERE s.club_id=m.club_id AND s.match_id=m.id) squad_count
             FROM club_matches m JOIN club_groups g ON g.club_id=m.club_id AND g.id=m.group_id
             WHERE m.club_id=? AND $where" . visible_filter_sql($u, 'm.group_id', $args) . " ORDER BY $order LIMIT $limit";
@@ -45,7 +47,7 @@ function match_rows(array $u, string $where, array $whereArgs, string $order, in
  */
 function club_fixtures(array $u, int $limit): array {
     $sports = array_keys(license_sports($u['club_id'])); if (!$sports) return [];
-    $rows = individual_titles(q("SELECT m.id,m.group_id,g.name group_name,g.sport,m.title,m.opponent,m.is_home,m.place,m.match_date,m.start_time,m.status
+    $rows = individual_titles(q("SELECT m.id,m.group_id,g.name group_name,g.sport,m.title,m.opponent,m.is_home,m.place,m.match_date,m.start_time,m.status," . live_sql() . "
         FROM club_matches m JOIN club_groups g ON g.club_id=m.club_id AND g.id=m.group_id
         WHERE m.club_id=? AND m.status='scheduled' AND m.match_date>=? AND g.is_active=1 AND g.sport IN (" . implode(',', array_fill(0, count($sports), '?')) . ") ORDER BY m.match_date,m.start_time,m.id LIMIT $limit",
         [$u['club_id'], date('Y-m-d'), ...$sports])->fetchAll());
@@ -131,7 +133,7 @@ function r_match_result(array $u, array $b): array {
     if ($sport['team'] && $our === null && ($detail !== '' || $note !== '')) fail('İki takımın skorunu da girin.');
     if ($sport['key'] === 'volleyball' && $our !== null && (max($our, $their) > 3 || $our === $their)) fail('Voleybolda set skoru girin (ör. 3-1).');
     $played = $our !== null || $note !== '';
-    q('UPDATE club_matches SET status=?,our_score=?,their_score=?,score_detail=?,result_note=? WHERE club_id=? AND id=?',
+    q('UPDATE club_matches SET live_status=0,live_since=NULL,status=?,our_score=?,their_score=?,score_detail=?,result_note=? WHERE club_id=? AND id=?',
       [$played ? 'played' : 'scheduled', $our, $their, $detail, $note, $u['club_id'], $m['id']]);
     if ($played && $m['status'] !== 'played') notify($u, group_audience($u, (int)$m['group_id']), 'match', 'Sonuç: ' . ($m['opponent'] ?: $m['title']), $our === null ? $note : ((int)$m['is_home'] ? "$our-$their" : "$their-$our"), (int)$m['id']);
     if (!$played) q('UPDATE match_squad SET points=NULL WHERE club_id=? AND match_id=?', [$u['club_id'], $m['id']]);
@@ -161,7 +163,7 @@ function r_match_cancel(array $u, array $b): array {
     $m = match_for($u, (int)($b['id'] ?? 0));
     if ($m['status'] === 'played') fail('Sonucu girilmiş kayıt iptal edilemez.');
     $cancel = !array_key_exists('cancelled', $b) || !empty($b['cancelled']);
-    q('UPDATE club_matches SET status=? WHERE club_id=? AND id=?', [$cancel ? 'cancelled' : 'scheduled', $u['club_id'], $m['id']]);
+    q('UPDATE club_matches SET live_status=0,live_since=NULL,status=? WHERE club_id=? AND id=?', [$cancel ? 'cancelled' : 'scheduled', $u['club_id'], $m['id']]);
     notify($u, group_audience($u, (int)$m['group_id']), 'match', ($m['opponent'] ?: $m['title']) . ($cancel ? ' iptal edildi' : ' yeniden programda'), tr_date($m['match_date']) . ' · ' . $m['start_time'], (int)$m['id']);
     audit($u, $cancel ? 'match.cancel' : 'match.restore', 'match', (int)$m['id']);
     return ['ok' => true];
@@ -169,7 +171,7 @@ function r_match_cancel(array $u, array $b): array {
 function r_match_delete(array $u, array $b): array {
     need_role($u, 'admin'); $m = match_for($u, (int)($b['id'] ?? 0));
     tx(function () use ($u, $m) {
-        q('DELETE FROM match_squad WHERE club_id=? AND match_id=?', [$u['club_id'], $m['id']]);
+        foreach (['match_events', 'match_squad'] as $t) q("DELETE FROM $t WHERE club_id=? AND match_id=?", [$u['club_id'], $m['id']]);
         q('DELETE FROM club_matches WHERE club_id=? AND id=?', [$u['club_id'], $m['id']]);
     });
     audit($u, 'match.delete', 'match', (int)$m['id'], ['date' => $m['match_date'], 'opponent' => $m['opponent'], 'title' => $m['title']]);

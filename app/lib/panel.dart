@@ -4,6 +4,7 @@ import 'aidat.dart';
 import 'api.dart';
 import 'bildirimler.dart';
 import 'brans.dart';
+import 'denemeler.dart';
 import 'form.dart';
 import 'gorunum.dart';
 import 'haberler.dart';
@@ -14,6 +15,7 @@ import 'kodlar.dart';
 import 'maclar.dart';
 import 'metinler.dart';
 import 'pasif.dart';
+import 'riskler.dart';
 import 'takvim.dart';
 import 'tema.dart';
 import 'yoklama.dart';
@@ -92,6 +94,8 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
         PanelIsi(Icons.vpn_key_outlined, M.uyeKodlari, () => _ac(KodlarSayfasi(api: api)), alt: M.uyeKodlariAlt, arama: 'veli kodu sporcu kodu lisans qr fiş whatsapp eşleştir kalan'),
         PanelIsi(Icons.upload_file_rounded, M.sporcuEkleBaslik, () => _ac(SporcuEkleSayfasi(api: api)), alt: 'Excel, PDF, elle', arama: 'yükle liste şablon oyuncu çocuk toplu'),
         PanelIsi(Icons.person_off_outlined, M.pasifSporcular, () => _ac(PasifSayfasi(api: api)), alt: _adet('passive', 'pasif'), arama: 'pasife düşme aktif et borç gün ayar'),
+        PanelIsi(Icons.emoji_people_rounded, M.denemeler, () => _ac(DenemelerSayfasi(api: api, yonetici: true)), alt: _n('todo', 'trials') > 0 ? M.yeniBasvuru(_n('todo', 'trials')) : M.denemeBasvuruAlt, arama: 'deneme başvuru randevu whatsapp afiş qr yeni aday'),
+        PanelIsi(Icons.trending_down_rounded, M.ayrilabilir, () => _ac(RisklerSayfasi(api: api)), alt: M.ayrilabilirAlt, arama: 'bırakan devamsız risk ayrılan gelmeyen'),
         PanelIsi(Icons.badge_outlined, M.uyeler, () => _ac(UyelerSayfasi(api: api)), alt: _adet('users', 'hesap'), arama: 'veli hoca antrenör yönetici giriş kodu şifre rol yetki'),
         PanelIsi(Icons.category_outlined, M.gruplar, () => _ac(GruplarSayfasi(api: api)), alt: _adet('groups', 'grup'), arama: 'takım yaş'),
       ],
@@ -133,8 +137,10 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
     final api = widget.api;
     return [
       for (final u in jsonSatirlar(veri['license_warnings'])) (Icons.workspace_premium_outlined, '${u['text']}', Renk.koyuTuruncu, () => _kulupAc(BransSecSayfasi(api: api, yenile: widget.yenile))),
+      if (_n('todo', 'trials') > 0) (Icons.emoji_people_rounded, M.yeniBasvuru(_n('todo', 'trials')), Renk.yesil, () => _ac(DenemelerSayfasi(api: api, yonetici: true))),
       if (_n('todo', 'attendance') > 0) (Icons.fact_check_outlined, M.bekleyenYoklama(_n('todo', 'attendance')), Renk.kirmizi, () => _ac(YoklamalarSayfasi(api: api, yonetici: true))),
       if (_n('todo', 'corrections') > 0) (Icons.rule_rounded, '${_n('todo', 'corrections')} ${M.bekleyenIstek}', Renk.koyuTuruncu, () => _ac(DuzeltmelerSayfasi(api: api))),
+      if (_n('todo', 'risks') > 0) (Icons.trending_down_rounded, M.ayrilabilirSayi(_n('todo', 'risks')), Renk.kirmizi, () => _ac(RisklerSayfasi(api: api))),
       if (_n('todo', 'over_limit') > 0) (Icons.person_off_outlined, '${_n('todo', 'over_limit')} ${M.pasifOneri}', Renk.kirmizi, () => _ac(AidatSayfasi(api: api))),
       if (_n('todo', 'dues_missing') > 0) (Icons.playlist_add_check_rounded, '${_n('todo', 'dues_missing')} ${M.sporcuyaYazilacak}', Renk.koyuTuruncu, () => _ac(AidatSayfasi(api: api))),
       if ((int.tryParse('${veri['debtors']}') ?? 0) > 0) (Icons.payments_outlined, M.gecikenSporcu(int.parse('${veri['debtors']}'), api.para(jsonHarita(veri['dues'])['overdue_total'])), Renk.kirmizi, () => _ac(AidatSayfasi(api: api))),

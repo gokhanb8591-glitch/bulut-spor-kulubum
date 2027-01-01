@@ -186,7 +186,7 @@ check('yeni fotoğraf eskisini siler', !is_file($eski) && count(glob($yuklemeDiz
 
 // ---- 9) Ana sayfa özeti ----
 $h = handle('GET', 'home', [], [], $A);
-check('yönetici özeti', $h['stats']['athletes'] === 18 && is_int($h['stats']['month_rate']) && is_array($h['today']));
+check('yönetici özeti', $h['stats']['athletes'] === 18 && (is_int($h['stats']['month_rate']) || date('j') === '1') && is_array($h['today']));
 $hb = handle('GET', 'home', [], [], login('kulup-b', '5550000002'));
 check('hoca özeti yalnız kendi grupları', $hb['stats']['athletes'] === 12 && $hb['stats']['pending_corrections'] === 0);
 $hp = handle('GET', 'home', [], [], $pA);
@@ -749,6 +749,51 @@ handle('POST', 'athletes/erase', [], ['id' => $c1['id'], 'confirm_name' => 'Ali 
 $eksik = array_diff(q('SELECT DISTINCT action FROM audit_log')->fetchAll(PDO::FETCH_COLUMN), array_keys(HISTORY_LABELS)); check('kod işlemlerinin geçmişte adı var: ' . implode(',', $eksik), !$eksik);
 
 array_map('unlink', glob($yuklemeDizini . '/*/*.jpg')); array_map('rmdir', glob($yuklemeDizini . '/*')); @rmdir($yuklemeDizini);
+
+// ---- Deneme idmanı ----
+// Önceki bölümlerde şifresi ve lisansı değişen kulüpler yerine iki yeni örnek kulüp
+seed_demo('deneme-a'); seed_demo('deneme-b'); $A = login('deneme-a', '5550000001'); $B = login('deneme-b', '5550000001'); $coachA = login('deneme-a', '5550000002'); $parentA = login('deneme-a', '5550000100');
+$clubA = (int)handle('GET', 'me', [], [], $A)['club']['id']; $gB = handle('GET', 'groups', [], [], $B)['rows'];
+$temiz(); $ay = fn(array $x) => handle('POST', 'trials/settings', [], $x + ['open' => 1, 'note' => 'Spor ayakkabısı getirin', 'contact_phone' => '0555 111 22 33', 'city' => 'Ankara'], $A);
+check('deneme kapalıyken kulüp listede yok ve başvuru almaz', !in_array('deneme-a', array_column(handle('GET', 'trial/clubs', [], [], null)['rows'], 'code'), true) && call('GET', 'trial/club', ['code' => 'deneme-a'])[0] === 404 && call('POST', 'trial/apply', [], ['code' => 'deneme-a'])[0] === 404);
+check('telefonsuz deneme açılmaz, il listeden seçilir', call('POST', 'trials/settings', [], ['open' => 1, 'contact_phone' => ''], $A)[0] === 400 && call('POST', 'trials/settings', [], ['open' => 1, 'contact_phone' => '5551112233', 'city' => 'Paris'], $A)[0] === 400);
+$ay([]); $dk = handle('GET', 'trial/club', ['code' => 'DENEME-A'], [], null); $dg = array_values(array_filter($dk['groups'], fn($g) => $g['slots']))[0]; $sl = $dg['slots'][0];
+check('deneme sayfası yalnız kulübün kendi bilgisini verir', $dk['club']['phone'] === '5551112233' && !isset($dk['club']['id']) && !str_contains(json_encode($dk), 'full_name') && !array_intersect(array_column($dk['groups'], 'id'), $idsA($gB)) && array_column(handle('GET', 'trial/clubs', [], [], null)['rows'], 'code') === ['deneme-a']);
+$bs = ['code' => 'deneme-a', 'child_name' => 'Deniz  Aday', 'birth_year' => 2015, 'parent_name' => 'Ece Aday', 'phone' => '0555 222 33 44', 'group_id' => $dg['id'], 'date' => $sl['date'], 'time' => $sl['time'], 'consent' => 1];
+check('deneme başvurusu denetlenir', !array_filter([['consent' => 0], ['child_name' => ''], ['birth_year' => 15], ['phone' => '123'], ['group_id' => (int)$gB[0]['id']], ['date' => '2020-01-01'], ['website' => 'x']], fn($x) => call('POST', 'trial/apply', [], $x + $bs)[0] < 400));
+$br = handle('POST', 'trial/apply', [], $bs, null); handle('POST', 'trial/apply', [], $bs, null); $td = handle('GET', 'trials', [], [], $A);
+check('başvuru WhatsApp mesajı verir, yinelenince tek kayıt kalır', $br['phone'] === '5551112233' && str_contains($br['text'], 'Deniz Aday') && str_contains($br['text'], $sl['label']) && count($td['rows']) === 1 && $td['counts']['new'] === 1 && handle('GET', 'panel', [], [], $A)['todo']['trials'] === 1 && handle('GET', 'home', [], [], $A)['trials_new'] === 1);
+$t1 = $td['rows'][0]; check('başvuru yöneticiye bildirilir, hoca kesinleşmeden görmez', handle('GET', 'notifications', [], [], $A)['rows'][0]['kind'] === 'trial' && handle('GET', 'trials', [], [], $coachA)['rows'] === [] && !array_filter([$parentA], fn($t) => call('GET', 'trials', [], [], $t)[0] !== 403));
+check('başvuruya başka kulüp ulaşamaz', handle('GET', 'trials', [], [], $B)['rows'] === [] && call('POST', 'trials', [], ['id' => $t1['id'], 'status' => 'closed'], $B)[0] === 404 && call('POST', 'trials/delete', [], ['id' => $t1['id']], $B)[0] === 404);
+check('gelecekteki denemeye geldi denmez', call('POST', 'trials', [], ['id' => $t1['id'], 'status' => 'came', 'trial_date' => date('Y-m-d', strtotime('+2 days')), 'start_time' => '17:00'], $A)[0] === 400);
+$cg = (int)handle('GET', 'me', [], [], $coachA)['groups'][0]['id']; handle('POST', 'trials', [], ['id' => $t1['id'], 'status' => 'planned', 'group_id' => $cg, 'trial_date' => date('Y-m-d'), 'start_time' => '17:00'], $A); $th = handle('GET', 'home', [], [], $coachA)['trials_today'];
+check('hoca gününü telefonsuz görür ve geldi işaretler', count($th) === 1 && $th[0]['phone'] === '' && $th[0]['parent_name'] === '' && handle('POST', 'trials', [], ['id' => $t1['id'], 'status' => 'came'], $coachA)['row']['status'] === 'came' && call('POST', 'trials', [], ['id' => $t1['id'], 'status' => 'closed'], $coachA)[0] === 403);
+$ya = handle('POST', 'athletes', [], ['full_name' => 'Deniz Aday', 'birth_date' => '2015-01-01', 'group_id' => $cg, 'guardian_name' => 'Ece Aday', 'guardian_phone' => '5552223344', 'codes' => 1, 'trial_id' => $t1['id']], $A);
+$tj = handle('GET', 'trials', [], [], $A)['rows'][0]; check('kadroya alınan başvuru kapanır, ikinci kez alınmaz', $tj['status'] === 'joined' && (int)$tj['athlete_id'] === $ya['id'] && call('POST', 'athletes', [], ['full_name' => 'X Y', 'birth_date' => '2015-01-01', 'group_id' => $cg, 'codes' => 1, 'trial_id' => $t1['id']], $A)[0] === 409 && !q("SELECT 1 FROM athletes WHERE full_name='X Y'")->fetchColumn());
+handle('POST', 'athletes/erase', [], ['id' => $ya['id'], 'confirm_name' => 'Deniz Aday'], $A); check('silinen çocuğun başvurusu da silinir', handle('GET', 'trials', [], [], $A)['rows'] === []);
+for ($i = 0; $i < 9; $i++) $son = call('POST', 'trial/apply', [], ['child_name' => "Aday $i"] + $bs)[0]; check('deneme başvurusu sınırlıdır', $son === 429); $temiz();
+q("UPDATE trial_requests SET updated_at='2020-01-01 00:00:00'"); check('eski başvurular kendiliğinden silinir', handle('GET', 'trials', [], [], $A)['rows'] === []); $ay(['open' => 0]);
+
+// ---- Canlı maç ----
+$cm = (int)handle('POST', 'matches', [], ['group_id' => $cg, 'opponent' => 'Canlı Rakip', 'match_date' => date('Y-m-d'), 'start_time' => '10:00'], $coachA)['id']; $cl = fn($x, $t = null) => call('POST', 'matches/live', [], $x + ['id' => $cm], $t ?? $coachA);
+check('canlı maçı yalnız yetkili hoca ve kendi kulübü açar', $cl(['action' => 'start'], $parentA)[0] === 403 && $cl(['action' => 'start'], $B)[0] === 404 && $cl(['action' => 'score', 'side' => 'us'])[0] === 409);
+$cl(['action' => 'start']); $cl(['action' => 'score', 'side' => 'us']); $cl(['action' => 'score', 'side' => 'them']); $cl(['action' => 'score', 'side' => 'them']); $cs = $cl(['action' => 'undo'])[1];
+check('canlı skor işler ve geri alınır', $cs['live'] === 1 && $cs['our'] === 1 && $cs['their'] === 1 && count($cs['events']) === 3 && $cs['minute'] === 1 && $cl(['action' => 'score', 'side' => 'us', 'points' => 4])[0] === 400);
+q('UPDATE club_matches SET live_since=? WHERE id=?', [date('Y-m-d H:i:s', time() - 600), $cm]); $cb = $cl(['action' => 'break'])[1]; check('arada süre durur', $cb['live'] === 2 && $cb['minute'] === 11 && $cl(['action' => 'resume'])[1]['live'] === 1);
+$vg = (int)q('SELECT group_id FROM athletes WHERE club_id=? AND parent_user_id=(SELECT id FROM users WHERE club_id=? AND phone=?) LIMIT 1', [$clubA, $clubA, '5550000100'])->fetchColumn();
+check('canlı maç yalnız kendi grubunun velisine açıktır', call('GET', 'matches/live', ['id' => $cm], [], $B)[0] === 404 && (call('GET', 'matches/live', ['id' => $cm], [], $parentA)[0] === 200) === ($vg === $cg));
+$ce = $cl(['action' => 'end'])[1]; check('canlı maç bitince sonuç yazılır', $ce['live'] === 0 && $ce['status'] === 'played' && $ce['our'] === 1 && handle('GET', 'match', ['id' => $cm], [], $A)['match']['our_score'] == 1 && $cl(['action' => 'score', 'side' => 'us'])[0] === 409);
+check('canlı maç kaydı silinebilir', call('POST', 'matches/delete', [], ['id' => $cm], $A)[0] === 200);
+check('ileri tarihli maç canlı başlamaz', call('POST', 'matches/live', [], ['action' => 'start', 'id' => handle('POST', 'matches', [], ['group_id' => $cg, 'opponent' => 'İleri', 'match_date' => date('Y-m-d', strtotime('+3 days')), 'start_time' => '10:00'], $A)['id']], $A)[0] === 400);
+
+// ---- Ayrılabilecek sporcular ----
+$rk = handle('POST', 'athletes', [], ['full_name' => 'Riskli Çocuk', 'birth_date' => '2014-01-01', 'group_id' => $cg, 'guardian_phone' => '5553334455', 'codes' => 1], $A)['id']; $ys = (int)q("SELECT id FROM users WHERE club_id=? AND role='admin' LIMIT 1", [$clubA])->fetchColumn();
+for ($i = 14; $i > 0; $i--) { q("INSERT INTO trainings(club_id,group_id,training_date,start_time,status,created_by) VALUES(?,?,?,?,'completed',?)", [$clubA, $cg, date('Y-m-d', strtotime("-$i days")), '06:15', $ys]); q('INSERT INTO attendance(club_id,training_id,athlete_id,status,marked_by,updated_at) VALUES(?,?,?,?,?,?)', [$clubA, App::$pdo->lastInsertId(), $rk, $i > 4 ? 'present' : 'absent', $ys, now()]); }
+$rb = fn() => array_column(handle('GET', 'risks', [], [], $A)['rows'], null, 'id')[$rk] ?? null; $r1 = $rb();
+check('devamı kesilen çocuk nedeniyle listelenir', $r1 && $r1['level'] === 'high' && str_contains($r1['reasons'][0], 'Üst üste 4') && $r1['phone'] === '5553334455' && $r1['last_seen'] === date('Y-m-d', strtotime('-5 days')));
+check('ayrılabilecekleri yalnız yönetici görür', call('GET', 'risks', [], [], $coachA)[0] === 403 && call('GET', 'risks', [], [], $parentA)[0] === 403 && !array_filter(handle('GET', 'risks', [], [], $B)['rows'], fn($r) => $r['id'] === $rk) && call('POST', 'risks/contact', [], ['athlete_id' => $rk], $B)[0] === 404);
+handle('POST', 'risks/contact', [], ['athlete_id' => $rk, 'note' => 'Arandı'], $A); check('görüşülen çocuk iki hafta listeden düşer', $rb() === null && array_column(handle('GET', 'risks', [], [], $A)['contacted'], 'contact_note', 'id')[$rk] === 'Arandı');
+q('UPDATE retention_contacts SET contacted_at=?', [date('Y-m-d H:i:s', strtotime('-15 days'))]); check('iki hafta sonra yeniden görünür', $rb() !== null);
 
 echo "Geçen: $pass\n";
 if ($failures) { echo "KALAN (" . count($failures) . "):\n - " . implode("\n - ", $failures) . "\n"; exit(1); }

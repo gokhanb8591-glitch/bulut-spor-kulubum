@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'api.dart';
 import 'ayarlar.dart';
+import 'deneme.dart';
 import 'form.dart';
 import 'kod.dart';
 import 'metinler.dart';
@@ -101,6 +102,7 @@ class HesapSecSayfasi extends StatelessWidget {
                 _kart(context, Icons.shield_rounded, M.yonetimHesabi, M.yonetimHesabiAlt, GirisSayfasi(api: api)),
                 _kart(context, Icons.family_restroom_rounded, M.veliHesabi, M.veliHesabiAlt, UyeGirisSayfasi(api: api, sporcu: false)),
                 _kart(context, Icons.directions_run_rounded, M.sporcuHesabi, M.sporcuHesabiAlt, UyeGirisSayfasi(api: api, sporcu: true)),
+                _kart(context, Icons.emoji_people_rounded, M.denemeIdmani, M.denemeIdmaniAlt, DenemeKulupSayfasi(api: api)),
                 TextButton(onPressed: () => _sunucu(context), child: const Text(M.sunucuAyari, style: TextStyle(color: Renk.gri))),
               ]),
             ),

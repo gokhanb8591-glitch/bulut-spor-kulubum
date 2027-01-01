@@ -13,6 +13,9 @@ require_once __DIR__ . '/preview.php';
 require_once __DIR__ . '/demo.php';
 require_once __DIR__ . '/mail.php';
 require_once __DIR__ . '/codes.php';
+require_once __DIR__ . '/trial.php';
+require_once __DIR__ . '/live.php';
+require_once __DIR__ . '/retention.php';
 
 const ATTENDANCE_STATES = ['present', 'absent', 'excused', 'late'];
 
@@ -23,6 +26,10 @@ function handle(string $method, string $route, array $query, array $body, ?strin
     if ($method === 'POST' && $route === 'code/check') return r_code_check($body);
     if ($method === 'POST' && $route === 'code/start') return r_code_start($body);
     if ($method === 'POST' && $route === 'code/confirm') return r_code_confirm($body);
+    if ($method === 'GET' && $route === 'trial/clubs') return r_trial_clubs();
+    if ($method === 'GET' && $route === 'trial/club') return r_trial_club($query);
+    if ($method === 'GET' && $route === 'trial/logo') return r_trial_logo($query);
+    if ($method === 'POST' && $route === 'trial/apply') return r_trial_apply($body);
     $u = auth_user($token);
     $key = $method . ' ' . $route;
     if (license_sync($u['club_id'])) $u = auth_user($token);
@@ -80,6 +87,14 @@ function handle(string $method, string $route, array $query, array $body, ?strin
         'POST matches/squad' => r_match_squad($u, $body),
         'POST matches/cancel' => r_match_cancel($u, $body),
         'POST matches/delete' => r_match_delete($u, $body),
+        'GET matches/live' => r_match_live($u, $query),
+        'POST matches/live' => r_match_live_save($u, $body),
+        'GET trials' => r_trials($u),
+        'POST trials' => r_trial_save($u, $body),
+        'POST trials/settings' => r_trial_settings($u, $body),
+        'POST trials/delete' => r_trial_delete($u, $body),
+        'GET risks' => r_risks($u),
+        'POST risks/contact' => r_risk_contact($u, $body),
         'GET news' => r_news($u, $query),
         'POST news' => r_news_save($u, $body),
         'POST news/delete' => r_news_delete($u, $body),
@@ -384,8 +399,8 @@ function athlete_insert(array $u, array $f, ?int $parentId): int {
  * Göndermeyen eski uygulamada veli hesabı eskisi gibi telefonla açılır.
  */
 function r_athlete_save(array $u, array $b): array {
-    need_role($u, 'admin'); $f = athlete_fields($u, $b); $id = (int)($b['id'] ?? 0); $byCode = !empty($b['codes']);
-    return license_guard($u, function () use ($u, $f, $id, $byCode) {
+    need_role($u, 'admin'); $f = athlete_fields($u, $b); $id = (int)($b['id'] ?? 0); $byCode = !empty($b['codes']); $trial = $id ? 0 : (int)($b['trial_id'] ?? 0);
+    return license_guard($u, function () use ($u, $f, $id, $byCode, $trial) {
         ['name' => $name, 'gName' => $gName, 'gPhone' => $gPhone, 'active' => $active] = $f;
         $old = $id ? athlete_row($u, $id) : null; if ($old && $old['deleted_at']) fail(Msg::NOT_FOUND, 404);
         // Veli hakkı doluysa sporcu yine kaydedilir, yalnız yeni veli hesabı açılmaz.
@@ -406,6 +421,7 @@ function r_athlete_save(array $u, array $b): array {
             q('UPDATE athletes SET full_name=?,birth_date=?,group_id=?,guardian_name=?,guardian_phone=?,parent_user_id=?,jersey_no=?,position=? WHERE club_id=? AND id=?',
               [$name, $f['birth'], $f['group'], $gName, $gPhone, $parentId, $f['jersey'], $f['position'], $u['club_id'], $id]);
         } else $id = athlete_insert($u, $f, $parentId);
+        if ($trial) trial_join($u, $trial, $id);
         $codes = [];
         if ($byCode && $active) {
             $left = athlete_codes_left($u['club_id'], $f['sport']); $a = club_row($u, 'athletes', $id);
@@ -656,6 +672,8 @@ function r_home(array $u): array {
     if (is_family($u)) { $out['children'] = r_athletes($u, [])['rows']; $out['children'] = array_map(fn($c) => child_summary($u, $c), $out['children']); $out['club_matches'] = club_fixtures($u, 5); return $out; }
     if (!in_array($u['role'], ['admin', 'coach'], true)) return $out;
     $out['today'] = r_trainings($u, ['date_from' => $today, 'date_to' => $today])['rows'];
+    $out['trials_today'] = trial_rows($u, "r.status IN ('planned','came','missed') AND r.trial_date=?", [$today]);
+    if ($u['role'] === 'admin') $out['trials_new'] = (int)q("SELECT COUNT(*) FROM trial_requests WHERE club_id=? AND status='new'", [$u['club_id']])->fetchColumn();
     $args = [$u['club_id'], date('Y-m-01'), $today];
     $rate = q("SELECT COUNT(*) total, SUM(CASE WHEN x.status IN ('present','late') THEN 1 ELSE 0 END) came FROM attendance x
                JOIN trainings t ON t.club_id=x.club_id AND t.id=x.training_id

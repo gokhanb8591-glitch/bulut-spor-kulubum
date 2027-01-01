@@ -75,6 +75,10 @@ class Api {
   /// QR kodun açtığı sayfa. Kod adresin # kısmındadır, sunucu kayıtlarına düşmez.
   String kodAdresi(String kod) => sunucu.endsWith('/api.php') ? '${sunucu.substring(0, sunucu.length - 7)}kod.html#$kod' : '';
 
+  /// Girişsiz deneme başvurusu sayfasının adresi ve kulübün herkese açık logosu.
+  String denemeAdresi(String kulupKodu) => sunucu.endsWith('/api.php') ? '${sunucu.substring(0, sunucu.length - 7)}deneme.html?k=$kulupKodu' : '';
+  String denemeLogoAdresi(dynamic kulupKodu, dynamic surum) => Uri.parse(sunucu).replace(queryParameters: {'r': 'trial/logo', 'code': '$kulupKodu', 'v': '$surum'}).toString();
+
   Future<void> yukle() async {
     _anahtar = await _depo.read(key: _anahtarKey);
     final kayitli = await _depo.read(key: _sunucuKey);

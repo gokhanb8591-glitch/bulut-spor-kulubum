@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'canli.dart';
 import 'form.dart';
 import 'metinler.dart';
 import 'tema.dart';
@@ -77,6 +78,26 @@ class Etiket extends StatelessWidget {
   }
 }
 
+/// Skorun o an girildiği maç: 0 değil, 1 oynanıyor, 2 ara.
+int macCanli(Json m) => int.tryParse('${m['live']}') ?? 0;
+
+/// Yanıp sönmeyen, ama hemen göze çarpan kırmızı "CANLI" etiketi.
+class CanliEtiketi extends StatelessWidget {
+  const CanliEtiketi({super.key, this.ara = false, this.ek = ''});
+  final bool ara;
+  final String ek;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: ara ? Renk.koyuTuruncu : Renk.kirmizi, borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(ara ? Icons.pause_rounded : Icons.circle, size: ara ? 13 : 9, color: Colors.white),
+          const SizedBox(width: 6),
+          Text([ara ? M.ara_ : M.canli, if (ek.isNotEmpty) ek].join(' · '), style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
 /// İki takımı ya da yarışı büyük gösteren renkli bölüm (ana sayfa kartı ve ayrıntı sayfası).
 class MacTablosu extends StatelessWidget {
   const MacTablosu({super.key, required this.api, required this.mac, required this.kulupAdi, this.arma = 58});
@@ -125,9 +146,12 @@ class MacTablosu extends StatelessWidget {
     final ev = jsonEvet(mac['is_home']);
     final biz = _takim(kulupAdi, true);
     final rakip = _takim('${mac['opponent']}', false);
-    final skorlu = macSonucu(mac) != null;
-    final sol = ev ? mac['our_score'] : mac['their_score'];
-    final sag = ev ? mac['their_score'] : mac['our_score'];
+    final canli = macCanli(mac) > 0;
+    final skorlu = canli || macSonucu(mac) != null;
+    final bizim = canli ? mac['live_our'] : mac['our_score'];
+    final onlarin = canli ? mac['live_their'] : mac['their_score'];
+    final sol = ev ? bizim : onlarin;
+    final sag = ev ? onlarin : bizim;
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       ev ? biz : rakip,
       SizedBox(
@@ -173,7 +197,7 @@ class BuyukMacKarti extends StatelessWidget {
                   child: Text([mac['group_name'], if (tur.isNotEmpty) tur].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
                 ),
                 const SizedBox(width: 8),
-                Etiket(macEtiketi(mac)),
+                macCanli(mac) > 0 ? CanliEtiketi(ara: macCanli(mac) == 2) : Etiket(macEtiketi(mac)),
               ]),
               const SizedBox(height: 18),
               MacTablosu(api: api, mac: mac, kulupAdi: kulupAdi),
@@ -242,12 +266,14 @@ class MacSatiri extends StatelessWidget {
               if (!takim && sonucMetni.isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 4), child: Text(sonucMetni, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Renk.yesil, fontSize: 14, fontWeight: FontWeight.w600))),
               const SizedBox(height: 6),
-              Etiket(macEtiketi(mac)),
+              macCanli(mac) > 0 ? CanliEtiketi(ara: macCanli(mac) == 2) : Etiket(macEtiketi(mac)),
             ]),
           ),
           const SizedBox(width: 8),
           // Skor her yerde ev sahibi önce yazılır.
-          if (sonuc != null)
+          if (macCanli(mac) > 0)
+            Text(ev ? '${mac['live_our']}-${mac['live_their']}' : '${mac['live_their']}-${mac['live_our']}', style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.5, fontSize: 19, color: Renk.kirmizi))
+          else if (sonuc != null)
             Text(ev ? '${mac['our_score']}-${mac['their_score']}' : '${mac['their_score']}-${mac['our_score']}', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.5, fontSize: 19, color: kenar))
           else if ('${mac['status']}' != 'played')
             Text('${mac['start_time']}', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: Renk.yazi)),
@@ -627,7 +653,7 @@ class _MacDetaySayfasiState extends State<MacDetaySayfasi> {
                     Padding(padding: const EdgeInsets.only(right: 8), child: MacTablosu(api: api, mac: _m, kulupAdi: widget.kulupAdi, arma: 84)),
                     if ('${_m['score_detail'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${_m['score_detail']}', style: const TextStyle(color: Renk.panelYazi, fontWeight: FontWeight.w600))),
                     const SizedBox(height: 14),
-                    Etiket(macEtiketi(_m)),
+                    macCanli(_m) > 0 ? CanliEtiketi(ara: macCanli(_m) == 2) : Etiket(macEtiketi(_m)),
                   ],
                 ]),
               ),
@@ -649,7 +675,23 @@ class _MacDetaySayfasiState extends State<MacDetaySayfasi> {
                     if (takim) _bilgi(Icons.sports_score_rounded, '${_m['result_note'] ?? ''}'),
                   ]),
                 ),
-                if (_yazar && gunu && durum != 'cancelled')
+                // Canlı skor alanı gelmeyen eski sunucuda düğme görünmez.
+                if (takim && _m['live'] != null && durum == 'scheduled' && (macCanli(_m) > 0 || (_yazar && gunFarki(_m['match_date']) == 0)))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: macCanli(_m) > 0 ? Renk.kirmizi : null),
+                      onPressed: _mesgul
+                          ? null
+                          : () async {
+                              await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CanliSayfasi(api: api, mac: _m, kulupAdi: widget.kulupAdi, yazar: _yazar)));
+                              if (mounted) await _yukle();
+                            },
+                      icon: const Icon(Icons.sensors_rounded),
+                      label: Text(!_yazar ? M.canliIzle : (macCanli(_m) > 0 ? M.canliYonet : M.canliBaslat)),
+                    ),
+                  ),
+                if (_yazar && gunu && durum != 'cancelled' && macCanli(_m) == 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: FilledButton.icon(

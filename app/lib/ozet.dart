@@ -5,6 +5,7 @@ import 'api.dart';
 import 'bildirimler.dart';
 import 'brans.dart';
 import 'cocuk.dart';
+import 'denemeler.dart';
 import 'form.dart';
 import 'haberler.dart';
 import 'istatistik.dart';
@@ -121,6 +122,7 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
     final kulupAdi = '${widget.kulup['name']}';
     final siradaki = jsonHarita(_veri['next_match']);
     final sonuncu = jsonHarita(_veri['last_match']);
+    final denemeler = jsonSatirlar(_veri['trials_today']);
     final haberler = jsonSatirlar(_veri['news']);
     void macAc(Json m) => _git(MacDetaySayfasi(api: api, macId: '${m['id']}', rol: rol, kulupAdi: kulupAdi));
     final ad = '${widget.ben['full_name']}'.split(' ').first;
@@ -207,6 +209,38 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
                 (Icons.calendar_month_outlined, M.takvim, TakvimSayfasi(api: api, rol: rol)),
                 (Icons.insights_rounded, M.istatistik, IstatistikSayfasi(api: api, yonetici: yonetici)),
                 if (yonetici) (Icons.account_balance_wallet_outlined, M.kasa, KasaSayfasi(api: api)) else (Icons.newspaper_rounded, M.haberler, HaberlerSayfasi(api: api, rol: rol)),
+              ]),
+            ],
+            if (yonetici && (int.tryParse('${_veri['trials_new']}') ?? 0) > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Kart(
+                  renk: Renk.yesilZemin,
+                  onTap: () => _git(DenemelerSayfasi(api: api, yonetici: true)),
+                  child: Row(children: [
+                    const Icon(Icons.emoji_people_rounded, color: Renk.yesil),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(M.yeniBasvuru(int.parse('${_veri['trials_new']}')), style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi))),
+                    const Icon(Icons.chevron_right_rounded, color: Renk.gri),
+                  ]),
+                ),
+              ),
+            if (!veli && denemeler.isNotEmpty) ...[
+              Baslik(M.denemeBugun, tumu: () => _git(DenemelerSayfasi(api: api, yonetici: yonetici))),
+              ListeKarti(girinti: 16, satirlar: [
+                for (final d in denemeler)
+                  InkWell(
+                    onTap: () => _git(DenemelerSayfasi(api: api, yonetici: yonetici)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Row(children: [
+                        Text('${d['start_time']}', style: TextStyle(color: Renk.ana, fontWeight: FontWeight.w700)),
+                        const SizedBox(width: 14),
+                        Expanded(child: Text('${d['child_name']} · ${d['birth_year']}', style: const TextStyle(color: Renk.yazi, fontWeight: FontWeight.w600))),
+                        Text('${d['group_name'] ?? ''}', style: const TextStyle(color: Renk.gri, fontSize: 12.5)),
+                      ]),
+                    ),
+                  ),
               ]),
             ],
             if (!veli) ...[

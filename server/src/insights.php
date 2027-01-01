@@ -204,7 +204,7 @@ function r_athlete_erase(array $u, array $b): array {
         q('DELETE FROM dues_exemptions WHERE club_id=? AND athlete_id=?', [$c, $id]);
         q('DELETE FROM training_replies WHERE club_id=? AND athlete_id=?', [$c, $id]);
         q('DELETE FROM email_checks WHERE club_id=? AND code_id IN (SELECT id FROM member_codes WHERE club_id=? AND athlete_id=?)', [$c, $c, $id]);
-        q('DELETE FROM member_codes WHERE club_id=? AND athlete_id=?', [$c, $id]);
+        foreach (['member_codes', 'trial_requests', 'retention_contacts'] as $t) q("DELETE FROM $t WHERE club_id=? AND athlete_id=?", [$c, $id]);
         q("DELETE FROM notifications WHERE club_id=? AND kind='reply' AND ref_id=?", [$c, $id]);
         if ($a['user_id']) erase_user($c, (int)$a['user_id'], 'Silinen sporcu');
         foreach (array_filter([(int)$a['parent_user_id'], (int)$a['parent2_user_id']]) as $p) {

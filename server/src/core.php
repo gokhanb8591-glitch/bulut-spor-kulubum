@@ -104,7 +104,7 @@ function allowed_groups(array $u, ?string $sport = null): array {
 function need_group(array $u, int $groupId): void { if (!in_array($groupId, allowed_groups($u), true)) fail('Bu grup için yetkiniz yok.', 403); }
 /** Kulübe ait tek satır; başka kulübün kimliği verilirse "bulunamadı" döner. */
 function club_row(array $u, string $table, int $id): array {
-    static $tables = ['users', 'club_groups', 'venues', 'schedules', 'athletes', 'trainings', 'attendance_corrections', 'club_matches', 'news', 'dues_payments', 'dues_exemptions', 'cash_entries'];
+    static $tables = ['users', 'club_groups', 'venues', 'schedules', 'athletes', 'trainings', 'attendance_corrections', 'club_matches', 'news', 'dues_payments', 'dues_exemptions', 'cash_entries', 'trial_requests'];
     if (!in_array($table, $tables, true)) throw new LogicException('tablo');
     $r = q("SELECT * FROM $table WHERE club_id=? AND id=?", [$u['club_id'], $id])->fetch();
     if (!$r) fail(Msg::NOT_FOUND, 404);
