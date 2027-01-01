@@ -54,7 +54,7 @@ class OyuncuKarti extends StatelessWidget {
     Widget ozellik(Json s) {
       final fark = s['before'] == null || s['value'] == null ? 0 : _n(s['value']) - _n(s['before']);
       return Row(children: [
-        SizedBox(width: 27, child: Text('${s['value'] ?? '-'}', style: TextStyle(color: yazi, fontSize: 19, height: 1.25, fontWeight: FontWeight.w800))),
+        SizedBox(width: 27, height: 24, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('${s['value'] ?? '-'}', maxLines: 1, style: TextStyle(color: yazi, fontSize: 19, height: 1.25, fontWeight: FontWeight.w800)))),
         const SizedBox(width: 5),
         Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('${s['name']}', style: TextStyle(color: yazi.withValues(alpha: 0.82), fontSize: 13, fontWeight: FontWeight.w600)))),
         if (fark > 0) Text('+$fark', style: const TextStyle(color: Color(0xFF0B6B38), fontSize: 11.5, fontWeight: FontWeight.w800)),
