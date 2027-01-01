@@ -4,11 +4,15 @@ import 'package:flutter/services.dart';
 import 'aidat.dart';
 import 'api.dart';
 import 'form.dart';
+import 'gelisim.dart';
+import 'gorevler.dart';
+import 'gunluk.dart';
 import 'kadro.dart';
 import 'maclar.dart';
 import 'metinler.dart';
 import 'paylas.dart';
 import 'sporcu_yoklama.dart';
+import 'takvim.dart';
 import 'tema.dart';
 
 /// Birden çok çocukta kartın sırası: aktif olanlar, içlerinde idmanı en yakın olan başta.
@@ -180,6 +184,45 @@ class _CocukKartiState extends State<CocukKarti> {
     ]);
   }
 
+  /// Oyuncu kartı, evde görev, sınav ve asistan; eski sunucuda görünmez.
+  Widget _kisayollar(Json c) {
+    final gorev = int.tryParse('${c['open_tasks']}') ?? 0;
+    final puan = int.tryParse('${c['overall']}');
+    final id = '${c['id']}';
+    Widget dugme(IconData simge, String ad, Widget sayfa, {String? sayi, Color? sayiRengi}) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => _git(sayfa),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(children: [
+                Badge(
+                  isLabelVisible: sayi != null,
+                  label: Text(sayi ?? ''),
+                  backgroundColor: sayiRengi ?? Renk.kirmizi,
+                  largeSize: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  textStyle: const TextStyle(fontFamily: 'Jakarta', fontSize: 11.5, fontWeight: FontWeight.w800),
+                  offset: const Offset(9, -5),
+                  child: SimgeRozeti(simge, boyut: 46),
+                ),
+                const SizedBox(height: 7),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(ad, style: const TextStyle(color: Renk.yazi, fontSize: 12, fontWeight: FontWeight.w600))),
+              ]),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 6),
+      child: Row(children: [
+        dugme(Icons.style_rounded, M.gelisim, GelisimSayfasi(api: widget.api, sporcuId: id), sayi: puan == null ? null : '$puan', sayiRengi: puan == null ? null : kartSeviyesi(puan).$3),
+        dugme(Icons.home_work_rounded, M.gorevlerKisa, GorevlerSayfasi(api: widget.api, sporcuId: id), sayi: gorev > 0 ? '$gorev' : null),
+        dugme(Icons.school_rounded, M.sinavKisa, SinavlarSayfasi(api: widget.api, sporcuId: id)),
+        dugme(Icons.forum_rounded, M.asistanKisa, asistanSayfasi(widget.api)),
+      ]),
+    );
+  }
+
   Widget _baglanti(IconData simge, String ad, Widget sayfa) => Expanded(
         child: TextButton.icon(
           style: TextButton.styleFrom(foregroundColor: Renk.ana, minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 4)),
@@ -235,6 +278,8 @@ class _CocukKartiState extends State<CocukKarti> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       if (!aktif) const KartBolumu(children: [BilgiSatiri(Icons.info_rounded, M.pasifNot, renk: Renk.kirmizi)]),
                       if (widget.api.rol != 'athlete') Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 2), child: _aidat(c)),
+                      if (jsonHarita(c['arrival']).isNotEmpty) GelisDurumu(ad: '${c['full_name']}', durum: jsonHarita(c['arrival'])),
+                      if (c.containsKey('open_tasks')) _kisayollar(c),
                       if (idman.isNotEmpty) _idman(c, idman),
                       if (aktif && idman.isEmpty && c.containsKey('next_training')) const KartBolumu(children: [BilgiSatiri(Icons.event_busy_rounded, M.idmanPlanlanmadi)]),
                       if (c['month'] != null) _devam(c),
@@ -261,6 +306,20 @@ class _CocukKartiState extends State<CocukKarti> {
     );
   }
 }
+
+/// Asistanın cevaplarından açılan sayfalarıyla birlikte.
+Widget asistanSayfasi(Api api) => AsistanSayfasi(
+      api: api,
+      ac: (hedef, id) => switch (hedef) {
+        'dues' when api.rol == 'parent' => VeliAidatSayfasi(api: api),
+        'trainings' => TakvimSayfasi(api: api, rol: api.rol),
+        'matches' => MaclarSayfasi(api: api, rol: api.rol, kulupAdi: '${api.kulup['name']}'),
+        'attendance' when id != null => SporcuGecmisSayfasi(api: api, sporcu: {'id': id}),
+        'card' when id != null => GelisimSayfasi(api: api, sporcuId: id),
+        'exams' when id != null => SinavlarSayfasi(api: api, sporcuId: id),
+        _ => null,
+      },
+    );
 
 /// Kartın içindeki bölüm; altında ince bir çizgi vardır.
 class KartBolumu extends StatelessWidget {

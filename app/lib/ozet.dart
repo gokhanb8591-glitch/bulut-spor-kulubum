@@ -7,6 +7,8 @@ import 'brans.dart';
 import 'cocuk.dart';
 import 'denemeler.dart';
 import 'form.dart';
+import 'gorevler.dart';
+import 'gunluk.dart';
 import 'haberler.dart';
 import 'istatistik.dart';
 import 'kasa.dart';
@@ -76,6 +78,25 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
       if (mounted) bilgiGoster(context, e.toString());
     }
     if (mounted) await _yukle();
+  }
+
+  /// Onay bekleyen iş varsa tek satırlık kart.
+  Widget _bekleyen(IconData simge, String Function(int) yazi, String alan, Widget sayfa) {
+    final n = int.tryParse('${_veri[alan]}') ?? 0;
+    if (n == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Kart(
+        renk: Renk.turuncuZemin,
+        onTap: () => _git(sayfa),
+        child: Row(children: [
+          Icon(simge, color: Renk.koyuTuruncu),
+          const SizedBox(width: 10),
+          Expanded(child: Text(yazi(n), style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.yazi))),
+          const Icon(Icons.chevron_right_rounded, color: Renk.koyuTuruncu),
+        ]),
+      ),
+    );
   }
 
   /// Kısayollar, bir sırada dört tane; alt menüde olmayan sayfalara buradan tek dokunuşla geçilir.
@@ -195,6 +216,11 @@ class _OzetSayfasiState extends State<OzetSayfasi> {
                   ]),
                 ),
               ),
+            if (_veri.isNotEmpty) HavaUyarisi(api: api),
+            if (!veli) ...[
+              _bekleyen(Icons.videocam_outlined, M.videoBekleyen, 'videos_waiting', HocaGorevleriSayfasi(api: api)),
+              _bekleyen(Icons.school_outlined, M.sinavBekliyor, 'exams_waiting', SinavOnaySayfasi(api: api)),
+            ],
             if (veli) ...[
               const SizedBox(height: 16),
               if (!_mesgul && _hata == null && cocuklar.isEmpty) const Kart(child: Text(M.cocukYok, style: TextStyle(color: Renk.gri))),

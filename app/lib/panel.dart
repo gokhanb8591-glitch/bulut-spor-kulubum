@@ -11,6 +11,9 @@ import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
 import 'kasa.dart';
+import 'gelisim.dart';
+import 'gorevler.dart';
+import 'gunluk.dart';
 import 'kazanc.dart';
 import 'kodlar.dart';
 import 'maclar.dart';
@@ -108,6 +111,10 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
         PanelIsi(Icons.schedule_rounded, M.idmanSaatleri, () => _ac(SaatlerSayfasi(api: api)), alt: _adet('schedules', 'haftalık saat'), arama: 'program gün'),
         PanelIsi(Icons.place_outlined, M.sahalar, () => _ac(SahalarSayfasi(api: api)), alt: _adet('venues', 'yer'), arama: 'salon havuz adres konum yol tarifi'),
         PanelIsi(Icons.rule_rounded, M.duzeltmeler, () => _ac(DuzeltmelerSayfasi(api: api)), alt: veri.isEmpty ? '' : '${_n('todo', 'corrections')} bekliyor', arama: 'yoklama onay'),
+        PanelIsi(Icons.style_outlined, M.oyuncuKartlari, () => _ac(KartlarSayfasi(api: api)), alt: M.oyuncuKartlariAlt, arama: 'puan gelişim mektup not rozet'),
+        PanelIsi(Icons.home_work_outlined, M.evdeGorevler, () => _ac(HocaGorevleriSayfasi(api: api)), alt: M.gorevVer, arama: 'ödev video haftalık'),
+        PanelIsi(Icons.leaderboard_outlined, M.kulupLigi, () => _ac(LigSayfasi(api: api)), alt: M.buSezon, arama: 'puan sıralama'),
+        PanelIsi(Icons.school_outlined, M.sinavDonemi, () => _ac(SinavOnaySayfasi(api: api)), alt: M.sinavDonemiAlt, arama: 'yazılı lgs okul'),
         PanelIsi(Icons.insights_rounded, M.istatistik, () => _ac(IstatistikSayfasi(api: api, yonetici: true)), alt: M.istatistikAlt, arama: 'rapor katılım oran'),
       ],
       M.para: [
@@ -122,6 +129,8 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
         PanelIsi(Icons.settings_outlined, M.kulupAyarlari, () => _kulupAc(KulupAyarSayfasi(api: api, kulup: widget.kulup)), alt: M.kulupAyarAlt, arama: 'iban aidat tutarı kardeş indirimi telefon ad'),
         PanelIsi(Icons.newspaper_rounded, M.haberler, () => _ac(HaberlerSayfasi(api: api, rol: 'admin')), alt: M.haberAlt, arama: 'duyuru haber'),
         PanelIsi(bransSimgesi('${api.brans['key']}'), api.branslar.length > 1 ? M.bransGec : M.brans, () => _kulupAc(BransSecSayfasi(api: api, yenile: widget.yenile)), alt: api.bransMetni('label', ''), arama: 'lisans hak paket'),
+        PanelIsi(Icons.forum_outlined, M.asistan, () => _ac(AsistanCevaplariSayfasi(api: api)), alt: M.asistanYoneticiAlt, arama: 'soru cevap otomatik'),
+        PanelIsi(Icons.where_to_vote_outlined, M.gelisTeslim, () => _ac(GunlukAyarSayfasi(api: api)), alt: M.gelisTeslimAlt, arama: 'ulaştı teslim birlikte gidelim araba bildirim'),
         PanelIsi(Icons.palette_outlined, M.gorunum, () => _kulupAc(GorunumSayfasi(api: api, yenile: widget.yenile)), alt: M.gorunumAlt, arama: 'logo renk tema'),
       ],
       M.izleme: [
@@ -145,6 +154,9 @@ class _YonetimSayfasiState extends State<YonetimSayfasi> with Yukleyici {
       if (_n('todo', 'trials') > 0) (Icons.emoji_people_rounded, M.yeniBasvuru(_n('todo', 'trials')), Renk.yesil, () => _ac(DenemelerSayfasi(api: api, yonetici: true))),
       if (_n('todo', 'attendance') > 0) (Icons.fact_check_outlined, M.bekleyenYoklama(_n('todo', 'attendance')), Renk.kirmizi, () => _ac(YoklamalarSayfasi(api: api, yonetici: true))),
       if (_n('todo', 'corrections') > 0) (Icons.rule_rounded, '${_n('todo', 'corrections')} ${M.bekleyenIstek}', Renk.koyuTuruncu, () => _ac(DuzeltmelerSayfasi(api: api))),
+      if (_n('todo', 'exams') > 0) (Icons.school_outlined, M.sinavBekliyor(_n('todo', 'exams')), Renk.koyuTuruncu, () => _ac(SinavOnaySayfasi(api: api))),
+      if (_n('todo', 'videos') > 0) (Icons.videocam_outlined, M.videoBekleyen(_n('todo', 'videos')), Renk.yesil, () => _ac(HocaGorevleriSayfasi(api: api))),
+      if (_n('todo', 'questions') > 0) (Icons.forum_outlined, M.cevapBekleyen(_n('todo', 'questions')), Renk.koyuTuruncu, () => _ac(AsistanCevaplariSayfasi(api: api))),
       if (_n('todo', 'risks') > 0) (Icons.trending_down_rounded, M.ayrilabilirSayi(_n('todo', 'risks')), Renk.kirmizi, () => _ac(RisklerSayfasi(api: api))),
       if (_n('todo', 'over_limit') > 0) (Icons.person_off_outlined, '${_n('todo', 'over_limit')} ${M.pasifOneri}', Renk.kirmizi, () => _ac(AidatSayfasi(api: api))),
       if (_n('todo', 'dues_missing') > 0) (Icons.playlist_add_check_rounded, '${_n('todo', 'dues_missing')} ${M.sporcuyaYazilacak}', Renk.koyuTuruncu, () => _ac(AidatSayfasi(api: api))),

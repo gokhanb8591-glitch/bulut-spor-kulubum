@@ -83,7 +83,7 @@ class SahalarSayfasi extends StatelessWidget {
     return formAc(
       context,
       baslik: M.sahalar,
-      alanlar: const [Alan('name', M.sahaAdi, zorunlu: true), Alan('address', M.sahaAdresi), Alan('is_active', M.aktif, tur: AlanTuru.anahtar)],
+      alanlar: const [Alan('name', M.sahaAdi, zorunlu: true), Alan('address', M.sahaAdresi), Alan('outdoor', M.acikAlan, tur: AlanTuru.secim, secenekler: M.acikAlanSecenek), Alan('is_active', M.aktif, tur: AlanTuru.anahtar)],
       ilk: ilk ?? {'is_active': true},
       kaydet: (d) => api.istek('venues', method: 'POST', govde: d),
     );

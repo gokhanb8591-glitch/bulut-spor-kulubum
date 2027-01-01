@@ -28,6 +28,16 @@ class ApiHatasi implements Exception {
   String toString() => mesaj;
 }
 
+/// Yeni bir özellik eski sunucuda yoksa anlaşılır bir mesaj verir.
+Future<Json> eskiyeDayan(Future<Json> Function() f) async {
+  try {
+    return await f();
+  } on ApiHatasi catch (e) {
+    if (e.durum == 404 && e.mesaj == M.bilinmeyenIslem) throw M.sunucuEski;
+    rethrow;
+  }
+}
+
 /// Sunucuyla konuşan tek sınıf. Çerez saklanmaz; yalnız Bearer anahtarı kullanılır.
 class Api {
   static final oturumDegisti = StreamController<void>.broadcast();
@@ -78,6 +88,8 @@ class Api {
 
   /// Girişsiz deneme başvurusu sayfasının adresi ve kulübün herkese açık logosu.
   String denemeAdresi(String kulupKodu) => sunucu.endsWith('/api.php') ? '${sunucu.substring(0, sunucu.length - 7)}deneme.html?k=$kulupKodu' : '';
+  /// Görev videosunun kısa süreli izleme adresi.
+  Uri videoAdresi(String anahtar) => Uri.parse(sunucu).replace(queryParameters: {'r': 'media', 't': anahtar});
   String denemeLogoAdresi(dynamic kulupKodu, dynamic surum) => Uri.parse(sunucu).replace(queryParameters: {'r': 'trial/logo', 'code': '$kulupKodu', 'v': '$surum'}).toString();
 
   Future<void> yukle() async {

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'form.dart';
+import 'gunluk.dart';
+import 'maclar.dart' show Etiket;
 import 'metinler.dart';
 import 'tema.dart';
 
@@ -162,6 +164,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${s['full_name']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: Renk.yazi)),
+                if ('${s['light'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Etiket((M.hafifCalisacak('${s['light']}'), Renk.turuncuZemin, Renk.koyuTuruncu))),
                 if (s['reply'] != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -261,6 +264,11 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
                 ]),
               ),
             ]),
+            if (_ilkSecim.values.any((d) => d == 'present' || d == 'late') && _idman['training_date'] == tarihYaz(DateTime.now()))
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(onPressed: _mesgul ? null : () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => TeslimSayfasi(api: widget.api, idmanId: widget.idmanId))), icon: const Icon(Icons.how_to_reg_rounded, size: 20), label: const Text(M.teslim, style: TextStyle(fontWeight: FontWeight.w700))),
+              ),
             if (evet + hayir > 0) Padding(padding: const EdgeInsets.only(left: 12, top: 6), child: Text(M.yanitOzeti(evet, hayir, _satirlar.length - evet - hayir), style: const TextStyle(color: Renk.koyuTuruncu, fontWeight: FontWeight.w600, fontSize: 13))),
             const SizedBox(height: 12),
             Row(children: [
@@ -311,7 +319,7 @@ class _YoklamaSayfasiState extends State<YoklamaSayfasi> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 child: Row(children: [
-                  if (_dogrudan) Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), onPressed: _mesgul ? null : () => _kaydet(), child: const Text(M.kaydet))),
+                  if (_dogrudan) Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), onPressed: _mesgul ? null : () => _kaydet(), child: const FittedBox(child: Text(M.kaydet)))),
                   if (_durum == 'scheduled') ...[
                     const SizedBox(width: 10),
                     Expanded(flex: 2, child: FilledButton(onPressed: _mesgul ? null : () => _kaydet(bitir: true), child: const Text(M.idmaniBitir))),

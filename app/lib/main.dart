@@ -16,6 +16,10 @@ import 'haberler.dart';
 import 'istatistik.dart';
 import 'kadro.dart';
 import 'maclar.dart';
+import 'cocuk.dart';
+import 'gelisim.dart';
+import 'gorevler.dart';
+import 'gunluk.dart';
 import 'kazanc.dart';
 import 'metinler.dart';
 import 'ozet.dart';
@@ -374,6 +378,12 @@ class DahaSayfasi extends StatelessWidget {
             _satir(Icons.calendar_month_outlined, M.takvim, () => _ac(context, TakvimSayfasi(api: api, rol: rol))),
             _satir(Icons.newspaper_rounded, M.haberler, () => _ac(context, HaberlerSayfasi(api: api, rol: rol))),
             _satir(Icons.notifications_none_rounded, M.bildirimler, () => _ac(context, BildirimlerSayfasi(api: api, rol: rol))),
+            if (!hoca) _satir(Icons.forum_outlined, M.asistan, () => _ac(context, asistanSayfasi(api)), alt: M.asistanAlt),
+            if (rol == 'parent') _satir(Icons.directions_car_outlined, M.birlikteGidelim, () => _ac(context, YolGrubuSayfasi(api: api)), alt: M.birlikteGidelimAlt),
+            if (hoca) _satir(Icons.style_outlined, M.oyuncuKartlari, () => _ac(context, KartlarSayfasi(api: api)), alt: M.oyuncuKartlariAlt),
+            if (hoca) _satir(Icons.home_work_outlined, M.evdeGorevler, () => _ac(context, HocaGorevleriSayfasi(api: api))),
+            if (hoca) _satir(Icons.leaderboard_outlined, M.kulupLigi, () => _ac(context, LigSayfasi(api: api))),
+            if (hoca) _satir(Icons.school_outlined, M.sinavDonemi, () => _ac(context, SinavOnaySayfasi(api: api))),
             if (rol == 'parent') _satir(Icons.card_giftcard_rounded, M.arkadasGetir, () => _ac(context, DavetSayfasi(api: api)), alt: M.arkadasGetirAlt),
             if (rol == 'parent') _satir(Icons.payments_outlined, M.aidat, () => _ac(context, VeliAidatSayfasi(api: api))),
             if (hoca) _satir(Icons.fact_check_outlined, M.yoklamalar, () => _ac(context, YoklamalarSayfasi(api: api, yonetici: false))),

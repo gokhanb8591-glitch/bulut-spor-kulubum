@@ -11,15 +11,6 @@ import 'tema.dart';
 
 const _waYesil = Color(0xFF128C4B);
 
-Future<Json> _eskiyeDayan(Future<Json> Function() f) async {
-  try {
-    return await f();
-  } on ApiHatasi catch (e) {
-    if (e.durum == 404) throw M.sunucuEski;
-    rethrow;
-  }
-}
-
 /// "Bu ay uygulama size ne getirdi": yönetim sayfasının başındaki kart ve kazanç sayfasının üstü.
 class KazancOzeti extends StatelessWidget {
   const KazancOzeti({super.key, required this.api, required this.ay, this.baslik = M.buAyUygulama});
@@ -59,7 +50,7 @@ class _KazancSayfasiState extends State<KazancSayfasi> with Yukleyici {
   String _ay = '${DateTime.now().year}-${'${DateTime.now().month}'.padLeft(2, '0')}';
 
   @override
-  Future<Json> getir() => _eskiyeDayan(() => widget.api.istek('earnings', sorgu: {'period': _ay}));
+  Future<Json> getir() => eskiyeDayan(() => widget.api.istek('earnings', sorgu: {'period': _ay}));
 
   Widget _satir(IconData simge, Color renk, String ad, String alt, String deger) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -164,7 +155,7 @@ class _AidatTakipSayfasiState extends State<AidatTakipSayfasi> with Yukleyici {
   bool _is = false;
 
   @override
-  Future<Json> getir() => _eskiyeDayan(() => widget.api.istek('reminders'));
+  Future<Json> getir() => eskiyeDayan(() => widget.api.istek('reminders'));
 
   Future<void> _ayar(bool v) async {
     setState(() => _is = true);
@@ -264,7 +255,7 @@ class DavetlerSayfasi extends StatefulWidget {
 
 class _DavetlerSayfasiState extends State<DavetlerSayfasi> with Yukleyici {
   @override
-  Future<Json> getir() => _eskiyeDayan(() => widget.api.istek('invites'));
+  Future<Json> getir() => eskiyeDayan(() => widget.api.istek('invites'));
   Json get _ayar => jsonHarita(veri['settings']);
 
   Future<void> _ayarla() async {
@@ -347,7 +338,7 @@ class DavetSayfasi extends StatefulWidget {
 
 class _DavetSayfasiState extends State<DavetSayfasi> with Yukleyici {
   @override
-  Future<Json> getir() => _eskiyeDayan(() => widget.api.istek('invite'));
+  Future<Json> getir() => eskiyeDayan(() => widget.api.istek('invite'));
 
   Future<void> _paylas() async {
     final adres = '${widget.api.denemeAdresi('${veri['code']}')}&d=${veri['token']}';

@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'aidat.dart';
 import 'api.dart';
 import 'form.dart';
+import 'gelisim.dart';
 import 'grafik.dart';
 import 'kod.dart';
 import 'kodlar.dart';
@@ -536,6 +537,21 @@ class _SporcuDetaySayfasiState extends State<SporcuDetaySayfasi> {
                 Expanded(child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF128C4B)), onPressed: () => whatsappAc(context, veliTel), icon: const Icon(Icons.chat_rounded), label: const FittedBox(child: Text(M.whatsapp)))),
               ]),
             ],
+            const SizedBox(height: 12),
+            Kart(
+              onTap: () => _ac(GelisimSayfasi(api: api, sporcuId: '${_s['id']}')),
+              child: Row(children: [
+                const SimgeRozeti(Icons.style_rounded, boyut: 42),
+                const SizedBox(width: 13),
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(M.gelisim, style: TextStyle(color: Renk.yazi, fontSize: 15.5, fontWeight: FontWeight.w700)),
+                    Text(M.gelisimAlt, style: TextStyle(color: Renk.gri, fontSize: 12.5, height: 1.35)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: Renk.gri),
+              ]),
+            ),
             Baslik(M.katilimOrani, tumu: () => _ac(SporcuGecmisSayfasi(api: api, sporcu: _s))),
             _katilimKarti(katilim),
             if (maclar.isNotEmpty) ...[

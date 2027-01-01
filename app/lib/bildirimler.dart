@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'aidat.dart';
 import 'api.dart';
 import 'denemeler.dart';
+import 'gelisim.dart';
+import 'gorevler.dart';
+import 'gunluk.dart';
 import 'haberler.dart';
 import 'kazanc.dart';
 import 'maclar.dart';
@@ -35,6 +38,13 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
     'correction': (Icons.rule_rounded, Renk.mavi),
     'trial': (Icons.emoji_people_rounded, Renk.yesil),
     'invite': (Icons.card_giftcard_rounded, Color(0xFFC77700)),
+    'card': (Icons.style_rounded, Color(0xFFC77700)),
+    'letter': (Icons.mail_rounded, Renk.mavi),
+    'task': (Icons.home_work_rounded, Renk.yesil),
+    'taskvideo': (Icons.videocam_rounded, Renk.mavi),
+    'arrival': (Icons.where_to_vote_rounded, Renk.yesil),
+    'carpool': (Icons.directions_car_rounded, Renk.mavi),
+    'exam': (Icons.school_rounded, Color(0xFF7A3FA0)),
     'member': (Icons.how_to_reg_rounded, Renk.yesil),
     'passive': (Icons.person_off_rounded, Renk.kirmizi),
   };
@@ -63,6 +73,11 @@ class _BildirimlerSayfasiState extends State<BildirimlerSayfasi> with Yukleyici 
       'member' when widget.rol == 'admin' => SporcuKodlariSayfasi(api: widget.api, sporcuId: '${b['ref_id']}'),
       'trial' when widget.rol == 'admin' || widget.rol == 'coach' => DenemelerSayfasi(api: widget.api, yonetici: widget.rol == 'admin'),
       'invite' when widget.rol == 'parent' => DavetSayfasi(api: widget.api),
+      'card' => GelisimSayfasi(api: widget.api, sporcuId: '${b['ref_id']}'),
+      'letter' => MektupSayfasi(api: widget.api, sporcuId: '${b['ref_id']}'),
+      'taskvideo' => HocaGorevleriSayfasi(api: widget.api),
+      'carpool' when widget.rol == 'parent' => YolGrubuSayfasi(api: widget.api),
+      'exam' => widget.rol == 'parent' || widget.rol == 'athlete' ? SinavlarSayfasi(api: widget.api, sporcuId: '${b['ref_id']}') : SinavOnaySayfasi(api: widget.api),
       'passive' when widget.rol == 'admin' => PasifSayfasi(api: widget.api),
       'correction' when widget.rol == 'admin' => DuzeltmelerSayfasi(api: widget.api),
       _ => null,
