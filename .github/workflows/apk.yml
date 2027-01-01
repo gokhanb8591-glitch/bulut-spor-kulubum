@@ -41,6 +41,7 @@ jobs:
           if [ -n "$KULUP" ]; then
             echo "$KULUP" | grep -qE '^[a-z0-9-]{2,40}$' || { echo "Klasör adı geçersiz"; exit 1; }
             DOSYA="./kulupler/$KULUP/kimlik.env"; CIKIS="$KULUP"; ETIKET="kulup-$KULUP"
+            command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick; }
             # Simge ve açılış ekranı da kulübün logosu olur; öndeki görselin çevresinde boşluk bırakılır
             convert "kulupler/$KULUP/logo.png" -resize 1024x1024 -gravity center -background none -extent 1024x1024 assets/logo.png
             convert "kulupler/$KULUP/logo.png" -resize 600x600 -gravity center -background none -extent 1024x1024 assets/logo_on.png
